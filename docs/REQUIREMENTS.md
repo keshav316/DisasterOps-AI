@@ -5,6 +5,7 @@ Goals are durable intake, honest status, least-privilege coordination and reprod
 | ID | Requirement and acceptance | Ownership / phase |
 | --- | --- | --- |
 | FR-001 | Authenticate citizens and provision distinct operator roles. Reject unauthorized reads and writes. | Foundation / 1 |
+| FR-008 | Create citizen accounts only after email verification. Share live location only by opt-in, show staleness, and allow stop from phone or account. | Foundation, M1 / 1, 2 |
 | FR-002 | Accept valid SOS with or without GPS and issue a receipt only after commit. Verify same-key retry returns the original receipt. | M1 / 2 |
 | FR-003 | Separate check-in from distress. Verify SAFE cannot cancel an SOS. Label absent and stale check-ins unconfirmed. | M1 / 2 |
 | FR-004 | Review every accepted report; retain evidence through outage and low confidence. Record reviewer action. | M5 / 3 |

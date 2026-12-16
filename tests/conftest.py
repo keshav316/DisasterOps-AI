@@ -1,4 +1,5 @@
 import os
+import re
 from uuid import uuid4
 
 import pytest
@@ -11,8 +12,10 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 from disasterops.config import Settings
 from disasterops.main import create_app
 from disasterops.models import Account, Base
+from disasterops.services import mailer
 from disasterops.services.auth import password_hasher
 
+CITIZEN = "citizen_1@example.com"
 PASSWORD = "synthetic secure test passphrase"
 PHONE = "+12025550101"
 SECRET = "synthetic-tests-only-gateway-signing-key"
@@ -24,7 +27,10 @@ def settings():
         _env_file=None,
         database_url=None,
         server_public_url="https://testserver",
+        secure_cookies=True,
+        resend_api_key="synthetic-resend-key",
         android_sms_gateway_webhook_secret=SECRET,
+        overpass_url=None,  # tests never call OpenStreetMap
     )
 
 
@@ -74,6 +80,18 @@ def engine(monkeypatch):
         admin.dispose()
 
 
+@pytest.fixture(autouse=True)
+def outbox(monkeypatch):
+    """No test may reach the real email provider."""
+    sent = []
+
+    def capture(_settings, to, subject, text):
+        sent.append({"to": to, "subject": subject, "text": text})
+
+    monkeypatch.setattr(mailer, "send_email", capture)
+    return sent
+
+
 @pytest.fixture
 def app(settings, engine):
     return create_app(settings, engine)
@@ -85,24 +103,30 @@ def client(app):
         yield client
 
 
-def login(client, username):
+def login(client, identity):
+    field = "email" if "@" in identity else "username"
     response = client.post(
-        "/api/v1/auth/login", json={"username": username, "password": PASSWORD}
+        "/api/v1/auth/login", json={field: identity, "password": PASSWORD}
     )
     assert response.status_code == 204, response.text
     return response
 
 
-def register(client, username="citizen_1"):
+def link_token(message):
+    return re.search(r"/live#t=([\w-]{43})", message["text"]).group(1)
+
+
+def register(client, outbox, email=CITIZEN):
     response = client.post(
         "/api/v1/auth/register",
-        json={
-            "username": username,
-            "password": PASSWORD,
-            "phone": PHONE,
-        },
+        json={"email": email, "password": PASSWORD, "phone": PHONE},
     )
-    assert response.status_code == 201, response.text
+    assert response.status_code == 202, response.text
+    verified = client.post(
+        "/api/v1/live/accept",
+        json={"token": link_token(outbox[-1]), "password": PASSWORD, "share": False},
+    )
+    assert verified.status_code == 200, verified.text
 
 
 def provision(engine, username, role):

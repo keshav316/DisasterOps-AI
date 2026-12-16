@@ -4,7 +4,7 @@ This document describes behavior and trade-offs. [Architecture](ARCHITECTURE.md)
 
 ## Current workflows
 
-1. **Registration.** `auth.register` normalizes the username, validates optional phone and password, hashes the password, and commits the citizen account. Login issues a revocable cookie. Staff accounts are provisioned locally via `disasterops.provision`.
+1. **Registration.** `auth.register` normalizes the email, validates optional phone and password, and emails a link for a pending signup. `live.accept` checks the password, commits the citizen account and optionally starts a live share. Login issues a revocable cookie. Staff accounts are provisioned locally via `disasterops.provision`.
 2. **SOS.** The browser tries GPS and can submit without it. `record_sos` scopes the retry UUID to the authenticated citizen and checks repeat payloads. A safe check-in is independent and cannot erase distress history.
 3. **Offline SMS.** The browser drafts a message to the configured project SIM. The sender presses Send. The receiver verifies raw bytes and timestamp, parses the signed event, and commits once per gateway ID. A report lacking coordinates remains visible.
 4. **Incident creation.** The dispatcher reviews intake and explicitly opens an incident. Unique constraints enforce one incident per report.

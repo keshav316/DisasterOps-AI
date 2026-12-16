@@ -1,12 +1,13 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from sqlalchemy import select
 
 from ..db import DB
 from ..models import SOSReport
 from ..schemas import SOS, Safety
+from ..services import ai_agent
 from ..services.auth import Citizen
 from ..services.reports import get_workflow, record_sos, report_view, save_safety
 
@@ -20,8 +21,12 @@ def update_safety(data: Safety, db: DB, citizen: Citizen):
 
 
 @router.post("/sos", status_code=201)
-def submit_sos(data: SOS, db: DB, citizen: Citizen):
+def submit_sos(
+    data: SOS, db: DB, citizen: Citizen, request: Request, background: BackgroundTasks
+):
     report = record_sos(db, citizen, data)
+    # Acknowledge first; the advisory analysis runs after the response is sent.
+    ai_agent.schedule(background, request.app, report.id)
     return {
         "status": "acknowledged",
         "report_id": report.id,

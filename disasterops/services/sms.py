@@ -58,7 +58,7 @@ def extract_sms_telemetry(body: str) -> dict:
     return data
 
 
-def record_sms(db: Session, event: GatewayEvent) -> str:
+def record_sms(db: Session, event: GatewayEvent, created: list | None = None) -> str:
     message = event.payload.message.replace("\x00", "\ufffd")
     sender = event.payload.sender or event.payload.phoneNumber
     report = SOSReport(
@@ -78,6 +78,8 @@ def record_sms(db: Session, event: GatewayEvent) -> str:
         ):
             return "duplicate_ignored"
         raise
+    if created is not None:
+        created.append(report.id)
     return "acknowledged"
 
 

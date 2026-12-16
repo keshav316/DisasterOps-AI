@@ -10,6 +10,12 @@ Follow [README setup](../README.md#run-locally). Use a dedicated PostgreSQL data
 | --- | --- |
 | DATABASE_URL | Required PostgreSQL connection. Standard postgresql scheme maps to pg8000. |
 | SERVER_PUBLIC_URL, SECURE_COOKIES | Exact browser origin and secure-cookie mode. HTTP with insecure cookies is an explicit loopback dev option. |
+| GROQ_API_KEY, GROQ_MODEL, TAVILY_API_KEY | Advisory AI triage. Both keys are needed for a verdict. |
+| OVERPASS_URL | Place names and nearby hospitals. Empty disables it. The public server is for light use. |
+| ROUTING_URL | OSRM-compatible routing server for `/navigate`. Default is OSRM's public demo, for testing only. |
+| GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET | Optional Google sign-in. Register `<SERVER_PUBLIC_URL>/api/v1/auth/google/callback` as the redirect URI. Keep the secret out of source control. |
+| BREVO_API_KEY, BREVO_EMAIL_FROM | Preferred email provider for signup and share links. The sender must be verified in Brevo. Brevo can restrict keys to authorised IP addresses. |
+| RESEND_API_KEY, RESEND_FROM | Fallback email provider. Without any provider, signup returns 503. The default sender reaches only the Resend account owner. |
 | SESSION_SECONDS | Session TTL, bounded to 60–86,400 seconds. |
 | EMERGENCY_SMS_GATEWAY_NUMBER | Optional project SIM exposed via config. |
 | ANDROID_SMS_GATEWAY_WEBHOOK_SECRET | Optional inbound signing key. Empty or missing disables intake. |

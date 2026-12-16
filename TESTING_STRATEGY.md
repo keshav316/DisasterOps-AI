@@ -6,6 +6,12 @@ Separate feature validation from research experiments. The suite in [tests/test_
 
 Run `python -m pytest -q` for the SQLite-backed API suite. Set `TEST_DATABASE_URL` to an isolated PostgreSQL database for migration parity and concurrent replay checks. The [fixture](tests/conftest.py) creates and removes a unique test schema. Run `node --check app.js` and `node --check sw.js` for script syntax. Browser, physical SMS and deployment tests require a suitable environment; report them individually with evidence. No evaluation dataset or completed experimental comparison is checked in.
 
+[test_email_live.py](tests/test_email_live.py) covers email verification, pre-registration capture, live-location authorization, expiry and email limits. The email provider is always stubbed.
+
+[test_ai_triage.py](tests/test_ai_triage.py) covers the AI triage pipeline with stubbed Overpass, Tavily and Groq: acknowledgment first, output validation, failures that keep reports visible, retries, role scoping and re-runs. No test calls the real services.
+
+[test_navigation.py](tests/test_navigation.py) covers the navigation page's security policy and the `ROUTING_URL` setting. The page's map behaviour was checked in Chromium against a fake OSRM; that browser script is not part of this suite.
+
 ## Planned test layers
 
 | Layer | Check |

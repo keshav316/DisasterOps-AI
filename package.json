@@ -1,0 +1,11 @@
+{
+  "name": "disasterops-ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DisasterOps AI — Autonomous Disaster Response & Crisis Command System",
+  "scripts": {
+    "dev": "python server.py",
+    "start": "python server.py",
+    "test": "python -m pytest -q"
+  }
+}

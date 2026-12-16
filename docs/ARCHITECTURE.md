@@ -11,6 +11,8 @@ flowchart LR
   R[Responder browser] --> App
   G[Optional Android gateway] -->|Signed inbound webhook| App
   App -->|Optional consent SMS request| G
+  App -->|Verification and share links| E[Resend email API]
+  P[Citizen phone browser] -->|Opt-in live position| App
   App --> DB[(PostgreSQL)]
 ```
 
@@ -20,9 +22,9 @@ flowchart LR
 flowchart TD
   Entry[server.py] --> App[App factory and HTTP middleware]
   App --> Pages[HTML JS CSS service worker]
-  App --> Routes[Auth citizen rescue SMS and location routers]
+  App --> Routes[Auth citizen rescue SMS location and live routers]
   Routes --> Contracts[Pydantic request schemas]
-  Routes --> Services[Auth reports and SMS services]
+  Routes --> Services[Auth reports SMS link mail and live services]
   Routes --> DBSession[Request-scoped SQLAlchemy session]
   Services --> DBSession
   DBSession --> Models[SQLAlchemy models]
