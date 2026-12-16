@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from sqlalchemy import create_engine, select
 from sqlalchemy.engine import Engine
@@ -13,10 +14,29 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .config import Settings
 from .models import Account
-from .routers import auth, citizen, location, rescue, sms
+from .services import google as google_service
+from .routers import auth, citizen, google, live, location, rescue, sms
 
 ROOT = Path(__file__).resolve().parents[1]
 logger = logging.getLogger("uvicorn.error")
+
+
+LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "[::1]")
+
+
+def allowed_origins(public_url: str) -> set[str]:
+    """The configured origin, plus its other loopback spellings for local HTTP use.
+
+    Browsers treat http://localhost:8000 and http://127.0.0.1:8000 as different
+    origins, and uvicorn prints the second while the default config is the first.
+    """
+    from urllib.parse import urlsplit
+
+    url = urlsplit(public_url)
+    if url.scheme != "http" or url.hostname not in {"localhost", "127.0.0.1", "::1"}:
+        return {public_url}
+    port = f":{url.port}" if url.port else ""
+    return {public_url} | {f"http://{host}{port}" for host in LOOPBACK_HOSTS}
 
 
 def create_app(
@@ -31,14 +51,15 @@ def create_app(
         config = settings or Settings()
         db_url = config.postgres_url()
         is_sqlite = db_url.startswith("sqlite")
-        connect_args = {"check_same_thread": False} if is_sqlite else {}
 
-        db_engine = engine or create_engine(
-            db_url,
-            hide_parameters=True,
-            pool_pre_ping=not is_sqlite,
-            connect_args=connect_args,
-        )
+        engine_kwargs = {
+            "hide_parameters": True,
+            "connect_args": config.connect_args(),
+        }
+        if not is_sqlite:
+            engine_kwargs.update(pool_size=10, max_overflow=10, pool_recycle=300)
+
+        db_engine = engine or create_engine(db_url, **engine_kwargs)
         try:
             Base.metadata.create_all(db_engine)
             with Session(db_engine) as session:
@@ -62,6 +83,7 @@ def create_app(
     app = FastAPI(
         title="DisasterOps AI research prototype", version="0.1.0", lifespan=lifespan
     )
+    app.add_middleware(GZipMiddleware, minimum_size=500)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_input(request: Request, exc: RequestValidationError):
@@ -94,7 +116,8 @@ def create_app(
             and (
                 (
                     origin is not None
-                    and origin != request.app.state.settings.server_public_url
+                    and origin
+                    not in allowed_origins(request.app.state.settings.server_public_url)
                 )
                 or request.headers.get("sec-fetch-site") in {"cross-site", "same-site"}
             )
@@ -108,7 +131,7 @@ def create_app(
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers.setdefault("Referrer-Policy", "no-referrer")
-        if api or request.url.path == "/share-location":
+        if api or request.url.path in {"/share-location", "/live", "/rescue-register"}:
             response.headers["Cache-Control"] = "no-store"
         if api:
             route = request.scope.get("route")
@@ -125,14 +148,19 @@ def create_app(
             )
         return response
 
-    for router in (auth, citizen, rescue, sms, location):
+    for router in (auth, google, citizen, rescue, sms, location, live):
         app.include_router(router.router, prefix="/api/v1")
 
     @app.get("/", include_in_schema=False)
+    @app.get("/signin", include_in_schema=False)
+    @app.get("/signup", include_in_schema=False)
+    @app.get("/staff/signin", include_in_schema=False)
     def index():
         return FileResponse(
             ROOT / "index.html",
             headers={
+                # Always revalidate, so a changed page is never served from an old copy.
+                "Cache-Control": "no-cache",
                 "Referrer-Policy": "strict-origin",
                 "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/leaflet.js; "
                 "style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/leaflet.css; "
@@ -144,7 +172,7 @@ def create_app(
     @app.get("/registration", include_in_schema=False)
     @app.get("/registration.html", include_in_schema=False)
     def registration():
-        return RedirectResponse("/#register")
+        return RedirectResponse("/signup")
 
     @app.get("/share-location", include_in_schema=False)
     def share_location():
@@ -153,6 +181,53 @@ def create_app(
             headers={
                 "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; "
                 "style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'"
+            },
+        )
+
+    @app.get("/navigate", include_in_schema=False)
+    def navigate_page(request: Request):
+        routing = request.app.state.settings.routing_origin()
+        return FileResponse(
+            ROOT / "navigate.html",
+            headers={
+                "Cache-Control": "no-cache",
+                "Content-Security-Policy": "default-src 'self'; "
+                "script-src 'self' https://unpkg.com/leaflet@1.9.4/dist/leaflet.js "
+                "https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js; "
+                "style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/leaflet.css; "
+                "img-src 'self' data: https://tile.openstreetmap.org; "
+                f"connect-src 'self' {routing}; "
+                "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            },
+        )
+
+    @app.get("/navigate.js", include_in_schema=False)
+    def navigate_script():
+        return FileResponse(
+            ROOT / "navigate.js",
+            media_type="application/javascript",
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    @app.get("/live", include_in_schema=False)
+    def live_page():
+        return FileResponse(
+            ROOT / "live.html",
+            headers={
+                "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; "
+                "style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; "
+                "form-action 'none'; frame-ancestors 'none'"
+            },
+        )
+
+    @app.get("/rescue-register", include_in_schema=False)
+    def rescue_register_page():
+        return FileResponse(
+            ROOT / "rescue_register.html",
+            headers={
+                "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                "style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; "
+                "object-src 'none'; frame-ancestors 'none'"
             },
         )
 
@@ -166,16 +241,26 @@ def create_app(
 
     @app.get("/app.js", include_in_schema=False)
     def frontend_script():
-        return FileResponse(ROOT / "app.js", media_type="application/javascript")
+        return FileResponse(
+            ROOT / "app.js",
+            media_type="application/javascript",
+            headers={"Cache-Control": "no-cache"},  # revalidated each load (a 304 when unchanged)
+        )
 
     @app.get("/styles.css", include_in_schema=False)
     def styles():
-        return FileResponse(ROOT / "styles.css", media_type="text/css")
+        return FileResponse(
+            ROOT / "styles.css",
+            media_type="text/css",
+            headers={"Cache-Control": "no-cache"},  # revalidated each load (a 304 when unchanged)
+        )
 
     @app.get("/api/v1/config")
     def config(request: Request):
         return {
-            "gateway_number": request.app.state.settings.emergency_sms_gateway_number
+            "gateway_number": request.app.state.settings.emergency_sms_gateway_number,
+            "google_sign_in": google_service.configured(request.app.state.settings),
+            "routing_url": request.app.state.settings.routing_url,
         }
 
     return app

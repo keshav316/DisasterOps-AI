@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Live Location – DisasterOps</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; }
+    main { max-width: 420px; margin: 0 auto; padding: 32px 16px; text-align: center; }
+    h1 { font-size: 20px; margin-bottom: 8px; }
+    p, label { color: #94a3b8; font-size: 14px; line-height: 1.5; }
+    label { display: block; text-align: left; margin-top: 20px; }
+    input { width: 100%; box-sizing: border-box; padding: 14px; font-size: 16px; border-radius: 12px;
+            border: 1px solid #334155; background: #020617; color: #fff; }
+    button { width: 100%; padding: 16px; font-size: 17px; font-weight: 700; border: 0; border-radius: 12px;
+             background: #2563eb; color: #fff; margin-top: 16px; cursor: pointer; }
+    button.plain { background: #1e293b; }
+    button.stop { background: #dc2626; }
+    button:disabled { opacity: .6; }
+    [hidden] { display: none; }
+    #msg { margin-top: 20px; white-space: pre-line; }
+    #msg.ok { color: #34d399; } #msg.err { color: #f87171; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>DisasterOps live location</h1>
+  <p id="intro">Your live location will be visible in your account and to DisasterOps dispatchers for up to
+    8 hours. You can stop at any time. This research prototype is not connected to emergency services.</p>
+  <div id="passwordRow" hidden>
+    <label for="password">Password you chose at signup</label>
+    <input id="password" type="password" autocomplete="current-password" maxlength="128" />
+  </div>
+  <button id="shareBtn" type="button" hidden>Share my live location</button>
+  <button id="verifyBtn" class="plain" type="button" hidden>Verify email without sharing</button>
+  <button id="stopBtn" class="stop" type="button" hidden>Stop sharing</button>
+  <p id="msg" role="status">Checking…</p>
+</main>
+<script>
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const token = new URLSearchParams(location.hash.slice(1)).get("t");
+  history.replaceState(null, "", location.pathname);
+  // A second emailed link opened in this tab changes only the fragment.
+  window.addEventListener("hashchange", () => location.reload());
+
+  const INTERVAL_MS = 10000;
+  let purpose = null;
+  let sharing = false;
+  let busy = false;
+  let timer = null;
+  let wakeLock = null;
+
+  function show(text, style = "") {
+    $("msg").className = style;
+    $("msg").textContent = text;
+  }
+
+  function request(path, method = "GET", body) {
+    return fetch("/api/v1" + path, {
+      method,
+      cache: "no-store",
+      signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined,
+      headers: body ? { "Content-Type": "application/json" } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  }
+
+  async function keepAwake() {
+    if (!sharing || document.hidden || !navigator.wakeLock || (wakeLock && !wakeLock.released)) return;
+    try { wakeLock = await navigator.wakeLock.request("screen"); } catch { /* optional */ }
+  }
+
+  function finish(text, style) {
+    sharing = false;
+    clearTimeout(timer);
+    wakeLock?.release().catch(() => {});
+    for (const id of ["shareBtn", "verifyBtn", "stopBtn", "passwordRow"]) $(id).hidden = true;
+    show(text, style);
+  }
+
+  function getPosition() {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) return reject({});
+      navigator.geolocation.getCurrentPosition(resolve, reject,
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+    });
+  }
+
+  async function tick() {
+    if (!sharing || busy) return;
+    busy = true;
+    clearTimeout(timer);
+    try {
+      let fix;
+      try {
+        fix = await getPosition();
+      } catch (error) {
+        if (sharing) show(error.code === 1
+          ? "Location is blocked. Allow it for this site in your browser settings. Retrying…"
+          : "No location yet. Turn on GPS / Location. Retrying…", "err");
+        return;
+      }
+      if (!sharing) return;
+      const { latitude, longitude, accuracy } = fix.coords;
+      try {
+        const response = await request("/live/position", "POST", {
+          latitude, longitude, ...(accuracy <= 100000 ? { accuracy_meters: accuracy } : {}),
+        });
+        if (!sharing) return;
+        if (response.status === 410) return finish("Sharing has ended. Ask for a new link from your account.", "err");
+        if (!response.ok) throw new Error();
+        show(`Sharing live location (±${Math.round(accuracy)} m)\nLast sent ${new Date().toLocaleTimeString()}. `
+          + "Keep this page open and the screen on.", "ok");
+      } catch {
+        if (sharing) show("Cannot reach DisasterOps. Check mobile data. Retrying…", "err");
+      }
+    } finally {
+      busy = false;
+      if (sharing) timer = setTimeout(tick, INTERVAL_MS);
+    }
+  }
+
+  function beginSharing() {
+    sharing = true;
+    for (const id of ["shareBtn", "verifyBtn", "passwordRow"]) $(id).hidden = true;
+    $("stopBtn").hidden = false;
+    show("Getting your location. Choose Allow when your browser asks.");
+    keepAwake();
+    tick();
+  }
+
+  async function accept(share) {
+    const password = $("password").value;
+    if ((purpose === "signup" || purpose === "org_signup") && !password) {
+      return show("Enter the password you chose at signup.", "err");
+    }
+    if (share && !window.isSecureContext) return show("Location needs an HTTPS link. Ask the operator to set one up.", "err");
+    $("shareBtn").disabled = $("verifyBtn").disabled = true;
+    try {
+      const response = await request("/live/accept", "POST", { token, share, ...(password ? { password } : {}) });
+      const data = await response.json();
+      if (!response.ok) return show(data.detail, "err");
+      $("password").value = "";
+      if (share) beginSharing();
+      else finish("Email verified. You can now sign in.", "ok");
+    } catch {
+      show("Could not reach DisasterOps. Check your connection and try again.", "err");
+    } finally {
+      $("shareBtn").disabled = $("verifyBtn").disabled = false;
+    }
+  }
+
+  $("shareBtn").addEventListener("click", () => accept(true));
+  $("verifyBtn").addEventListener("click", () => accept(false));
+  $("stopBtn").addEventListener("click", async () => {
+    // Stop reading GPS first, even if the server cannot be reached.
+    sharing = false;
+    clearTimeout(timer);
+    try {
+      if (!(await request("/live/device", "DELETE")).ok) throw new Error();
+      finish("Stopped. Your live location was removed.", "ok");
+    } catch {
+      show("This phone stopped sending, but the server did not confirm. Tap Stop again when you are online.", "err");
+    }
+  });
+  window.addEventListener("online", tick);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    keepAwake();
+    tick();
+  });
+
+  async function load() {
+    try {
+      if (token) {
+        const response = await request("/live/inspect", "POST", { token });
+        if (response.ok) {
+          purpose = (await response.json()).purpose;
+          const signup = purpose === "signup";
+          const orgSignup = purpose === "org_signup";
+          $("passwordRow").hidden = !(signup || orgSignup);
+          $("verifyBtn").hidden = !(signup || orgSignup);
+          $("verifyBtn").textContent = orgSignup ? "Verify Rescue Organization" : "Verify email without sharing";
+          $("shareBtn").textContent = signup ? "Verify and share live location" : "Share my live location";
+          $("shareBtn").hidden = orgSignup;
+          return show("");
+        }
+      }
+      // A refresh, or the same link opened again on the phone that is already sharing.
+      const device = await request("/live/device");
+      if (!device.ok) throw new Error();
+      if ((await device.json()).active) return beginSharing();
+      finish("This link is invalid, expired or already used. Request a new one from DisasterOps.", "err");
+    } catch {
+      show("Could not reach DisasterOps. Turn on data and open the link from your email again.", "err");
+    }
+  }
+  load();
+</script>
+</body>
+</html>

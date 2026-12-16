@@ -4,44 +4,48 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DisasterOps AI — Disaster Response Research</title>
+  <title>DisasterOps — AI-assisted disaster response</title>
+  <meta name="description" content="Receive SOS calls by app or SMS, verify them against live news with AI, find nearby hospitals and guide rescue teams turn by turn.">
+  <meta name="theme-color" content="#15233d">
+  <link rel="preconnect" href="https://unpkg.com" crossorigin />
+  <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link rel="stylesheet" href="/styles.css">
   <!-- Leaflet CSS & JS for Rescue Command Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <style>
     :root {
-      --bg-dark: #080d1a;
-      --card-dark: #111a2e;
-      --border-dark: #1e2c47;
+      --bg-dark: #0b1528;
+      --card-dark: #15233d;
+      --border-dark: #314566;
     }
 
     body {
-      background: radial-gradient(circle at top, #111d38 0%, #080d1a 100%);
+      background: #0b1528;
       color: #f1f5f9;
       font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       min-height: 100vh;
     }
 
     .input-box {
-      background-color: #0b1222;
-      border: 1px solid #1e2c47;
+      background-color: #0b1528;
+      border: 1px solid #314566;
       color: #f8fafc;
       transition: all 0.2s ease;
     }
 
     .input-box:focus {
       outline: none;
-      border-color: #3b82f6;
-      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
     }
 
     .glass-nav {
-      background: rgba(11, 18, 34, 0.90);
+      background: rgba(11, 21, 40, 0.92);
       backdrop-filter: blur(14px);
-      border-bottom: 1px solid rgba(30, 44, 71, 0.7);
+      border-bottom: 1px solid rgba(49, 69, 102, 0.7);
     }
 
     .sos-btn-help {
@@ -84,6 +88,74 @@
       }
     }
 
+    .hero-bg {
+      background: radial-gradient(ellipse at 20% 0%, #1f4a7a 0%, rgba(31, 74, 122, 0) 55%),
+        linear-gradient(160deg, #15233d 0%, #0b1528 100%);
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    /* Sign-in and sign-up pages */
+    .auth-page {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow-y: auto;
+      padding: 88px 16px 40px;
+      background: radial-gradient(ellipse at 20% 0%, #1f4a7a 0%, rgba(31, 74, 122, 0) 55%),
+        linear-gradient(160deg, #15233d 0%, #0b1528 100%);
+    }
+
+    .auth-page.hidden {
+      display: none;
+    }
+
+    .auth-topbar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 24px;
+    }
+
+    .auth-card {
+      margin: auto;
+    }
+
+    body.page-open {
+      overflow: hidden;
+    }
+
+    .page-enter {
+      animation: page-fade 0.3s ease-out both;
+    }
+
+    .page-enter .auth-card {
+      animation: card-rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+
+    @keyframes page-fade {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    @keyframes card-rise {
+      from { opacity: 0; transform: translateY(18px) scale(0.98); }
+      to { opacity: 1; transform: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .page-enter,
+      .page-enter .auth-card {
+        animation: none;
+      }
+    }
+
     #rescueLeafletMap {
       height: 480px;
       border-radius: 1rem;
@@ -107,13 +179,13 @@
       </div>
       <div>
         <div class="flex items-center gap-2">
-          <span class="font-bold text-base sm:text-lg tracking-tight text-white">DisasterOps AI</span>
+          <span class="font-bold text-base sm:text-lg tracking-tight text-white">DisasterOps</span>
           <span id="navLiveTag"
-            class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-            Research prototype
+            class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            Beta
           </span>
         </div>
-        <p class="text-[10px] text-slate-400 hidden sm:block">Disaster response research</p>
+        <p class="text-[10px] text-slate-400 hidden sm:block">AI-assisted disaster response</p>
       </div>
     </div>
 
@@ -144,8 +216,11 @@
 
       <!-- Public Buttons (When Logged Out) -->
       <div id="navPublicButtons" class="flex items-center gap-2">
+        <a href="#how-it-works" class="hidden lg:inline px-2 text-xs font-semibold text-slate-300 hover:text-white">How it works</a>
+        <a href="#features" class="hidden lg:inline px-2 text-xs font-semibold text-slate-300 hover:text-white">Features</a>
+        <a href="#organizations" class="hidden lg:inline px-2 pr-3 text-xs font-semibold text-slate-300 hover:text-white">Organizations</a>
         <button type="button" onclick="openRescueLoginModal()"
-          class="px-3 py-1.5 rounded-lg text-[11px] font-bold text-red-300 hover:text-white bg-red-950/40 border border-red-800/60 hover:bg-red-900/50 transition-all flex items-center gap-1">
+          class="hidden sm:flex px-3 py-1.5 rounded-lg text-[11px] font-bold text-red-300 hover:text-white bg-red-950/40 border border-red-800/60 hover:bg-red-900/50 transition-all items-center gap-1">
           <span>🚨</span>
           <span>Rescue Dept</span>
         </button>
@@ -166,16 +241,16 @@
           <div class="w-6 h-6 rounded-lg bg-blue-600 text-white font-bold flex items-center justify-center text-xs">
             <span id="navUserInitial">U</span>
           </div>
-          <span id="navUsername" class="font-bold text-white text-[11px] hidden sm:inline">Username</span>
+          <span id="navUsername" class="font-bold text-white text-[11px] hidden sm:inline">Account</span>
           <span class="text-slate-400 text-[10px]">▼</span>
         </button>
 
         <!-- Dropdown Menu -->
         <div id="profileDropdown"
-          class="hidden absolute right-0 mt-2 w-56 rounded-2xl bg-[#111a2e] border border-[#1e2c47] shadow-2xl p-2 z-50 space-y-1 text-xs">
+          class="hidden absolute right-0 mt-2 w-56 rounded-2xl bg-[#15233d] border border-[#314566] shadow-2xl p-2 z-50 space-y-1 text-xs">
           <div class="p-2.5 border-b border-slate-800">
             <p class="text-[10px] uppercase font-bold text-slate-400">Citizen Profile</p>
-            <p id="menuUsername" class="font-bold text-white text-sm">@username</p>
+            <p id="menuUsername" class="font-bold text-white text-sm break-words" style="overflow-wrap:anywhere"></p>
           </div>
           <button type="button" onclick="handleLogout()"
             class="w-full text-left px-3 py-2 rounded-lg hover:bg-red-950/40 text-red-400 font-medium flex items-center gap-2">
@@ -198,58 +273,190 @@
   <!-- ============================================================== -->
   <!-- VIEW 1: PUBLIC LANDING PAGE (Shown when logged out)            -->
   <!-- ============================================================== -->
-  <main id="view-landing"
-    class="flex-1 flex flex-col justify-center items-center px-4 sm:px-8 py-12 max-w-5xl mx-auto text-center space-y-7">
+  <main id="view-landing" class="flex-1 w-full">
 
-    <div
-      class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-900/30 border border-blue-500/30 text-blue-300 text-xs">
-      <span class="flex h-2 w-2 rounded-full bg-blue-400 animate-ping"></span>
-      <span>Research prototype</span>
-    </div>
+    <!-- Hero -->
+    <section class="relative overflow-hidden hero-bg">
+      <div class="max-w-6xl mx-auto px-4 sm:px-8 pt-14 pb-20 sm:pt-20 sm:pb-28 grid lg:grid-cols-2 gap-12 items-center">
+        <div class="space-y-6 text-left">
+          <p class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-400/10 border border-sky-300/30 text-sky-200 text-xs font-semibold">
+            <span class="h-2 w-2 rounded-full bg-sky-400"></span>
+            AI-assisted disaster response
+          </p>
+          <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.08]">
+            Every SOS <span class="text-sky-300">verified, routed</span> and acted on.
+          </h1>
+          <p class="text-base sm:text-lg text-navy-200 max-w-xl leading-relaxed">
+            DisasterOps receives SOS calls from the app, a phone shake or plain SMS, checks them against live news,
+            finds the nearest hospitals and guides rescue teams turn by turn, so dispatchers can act on the
+            right call first.
+          </p>
+          <div class="flex flex-col sm:flex-row gap-3 pt-2">
+            <button type="button" onclick="openRegisterModal()"
+              class="px-7 py-3.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-navy-950 font-bold text-sm shadow-lg shadow-sky-500/30">
+              Get started free →
+            </button>
+            <a href="/rescue-register"
+              class="px-7 py-3.5 rounded-xl border border-white/30 hover:bg-white/10 text-white font-semibold text-sm text-center">
+              For rescue organizations
+            </a>
+          </div>
+          <p class="text-sm text-navy-300">
+            No internet? <button type="button" onclick="triggerOfflineSMSFallback('SOS')" class="underline text-sky-300 hover:text-sky-200">Prepare an SOS by SMS</button>
+          </p>
+        </div>
 
-    <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white max-w-3xl leading-tight">
-      SOS reporting and coordination
-    </h1>
-
-    <p class="text-sm sm:text-base text-slate-300 max-w-xl mx-auto leading-relaxed">
-      Submit SOS reports for review by project operators. This research prototype has no emergency-service connection.
-    </p>
-
-    <!-- Call to Actions -->
-    <div class="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2 w-full max-w-md">
-      <button onclick="openRegisterModal()"
-        class="w-full sm:w-auto px-7 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm shadow-xl shadow-blue-600/30 flex items-center justify-center gap-2">
-        <span>Fast Citizen Sign Up</span>
-        <span>→</span>
-      </button>
-      <button onclick="openRescueLoginModal()"
-        class="w-full sm:w-auto px-6 py-3 rounded-xl bg-red-950/60 hover:bg-red-900/60 text-red-200 font-semibold text-sm border border-red-800/70 flex items-center justify-center gap-2">
-        <span>🚨 Rescue Command Portal</span>
-      </button>
-    </div>
-
-    <button type="button" onclick="triggerOfflineSMSFallback('SOS')" class="text-sm text-blue-300 underline">Prepare an SOS by SMS</button>
-
-    <!-- Key highlights -->
-    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-left max-w-4xl pt-8">
-      <div class="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800">
-        <p class="text-xs font-bold text-amber-400">📱 Shake-to-SOS</p>
-        <p class="text-[11px] text-slate-400 mt-1">Enable motion detection to open an SOS confirmation prompt.</p>
+        <!-- Product preview (illustrative example data) -->
+        <div class="relative" aria-label="Example of an SOS card in the dispatcher console">
+          <div class="absolute -inset-4 bg-sky-400/20 blur-3xl rounded-full" aria-hidden="true"></div>
+          <div class="relative rounded-2xl bg-white text-navy-900 shadow-2xl shadow-navy-950/50 p-5 space-y-4 text-left">
+            <div class="flex items-center justify-between">
+              <p class="text-xs font-bold uppercase tracking-wider text-navy-500">Dispatcher console · example</p>
+              <span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-bold">SOS · 2 min ago</span>
+            </div>
+            <p class="font-semibold">“Water rising fast, 3 people on the roof.”</p>
+            <div class="rounded-xl bg-sky-50 border border-sky-200 p-3 space-y-1 text-sm">
+              <p class="font-bold text-sky-800">🤖 AI check · Likely real event · 82%</p>
+              <p class="text-navy-700">Two news reports describe flooding in this area today. Suggested priority: rescue first.</p>
+            </div>
+            <div class="grid grid-cols-2 gap-3 text-sm">
+              <div class="rounded-xl bg-navy-50 p-3">
+                <p class="text-navy-500 text-xs">Nearest hospital</p>
+                <p class="font-bold">1.2 km · Emergency</p>
+              </div>
+              <div class="rounded-xl bg-navy-50 p-3">
+                <p class="text-navy-500 text-xs">Team route</p>
+                <p class="font-bold">3.0 km · 4 min</p>
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <span class="flex-1 text-center py-2 rounded-lg bg-navy-900 text-white text-sm font-semibold">Assign team</span>
+              <span class="flex-1 text-center py-2 rounded-lg bg-sky-100 text-sky-800 text-sm font-semibold">Navigate</span>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800">
-        <p class="text-xs font-bold text-emerald-400">💬 Offline SMS Fallback</p>
-        <p class="text-[11px] text-slate-400 mt-1">If cellular data is dead, automatically prepares distress SMS with
-          GPS coordinates.</p>
+    </section>
+
+    <!-- Capabilities strip -->
+    <section class="bg-navy-900 border-y border-white/10">
+      <ul class="max-w-6xl mx-auto px-4 sm:px-8 py-5 grid grid-cols-2 md:grid-cols-4 gap-4 text-sm text-navy-100">
+        <li class="flex items-center gap-2"><span class="text-sky-300">●</span> Works offline by SMS</li>
+        <li class="flex items-center gap-2"><span class="text-sky-300">●</span> Live GPS location sharing</li>
+        <li class="flex items-center gap-2"><span class="text-sky-300">●</span> AI news verification</li>
+        <li class="flex items-center gap-2"><span class="text-sky-300">●</span> OpenStreetMap routing</li>
+      </ul>
+    </section>
+
+    <!-- How it works -->
+    <section id="how-it-works" class="bg-white text-navy-900 scroll-mt-16">
+      <div class="max-w-6xl mx-auto px-4 sm:px-8 py-20 space-y-12">
+        <div class="max-w-2xl space-y-3">
+          <p class="text-sky-600 font-bold text-sm uppercase tracking-wider">How it works</p>
+          <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight">From distress call to rescue, in four steps</h2>
+        </div>
+        <ol class="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <li class="rounded-2xl border border-navy-100 p-6 space-y-3">
+            <span class="inline-flex w-10 h-10 rounded-xl bg-sky-100 text-sky-700 font-extrabold items-center justify-center">1</span>
+            <h3 class="font-bold text-lg">SOS received</h3>
+            <p class="text-navy-600 text-sm leading-relaxed">From a button, a phone shake or a plain SMS when the internet is down. Receipt is confirmed only once it is saved.</p>
+          </li>
+          <li class="rounded-2xl border border-navy-100 p-6 space-y-3">
+            <span class="inline-flex w-10 h-10 rounded-xl bg-sky-100 text-sky-700 font-extrabold items-center justify-center">2</span>
+            <h3 class="font-bold text-lg">AI checks the facts</h3>
+            <p class="text-navy-600 text-sm leading-relaxed">The agent searches news for the place and date, cites its sources and suggests a priority. Dispatchers decide.</p>
+          </li>
+          <li class="rounded-2xl border border-navy-100 p-6 space-y-3">
+            <span class="inline-flex w-10 h-10 rounded-xl bg-sky-100 text-sky-700 font-extrabold items-center justify-center">3</span>
+            <h3 class="font-bold text-lg">Team assigned</h3>
+            <p class="text-navy-600 text-sm leading-relaxed">Dispatchers see every report on a live map with the nearest hospitals, then assign a team or responder.</p>
+          </li>
+          <li class="rounded-2xl border border-navy-100 p-6 space-y-3">
+            <span class="inline-flex w-10 h-10 rounded-xl bg-sky-100 text-sky-700 font-extrabold items-center justify-center">4</span>
+            <h3 class="font-bold text-lg">Guided to the scene</h3>
+            <p class="text-navy-600 text-sm leading-relaxed">Turn-by-turn directions to the SOS, then on to the best hospital by road, rerouting as the team moves.</p>
+          </li>
+        </ol>
       </div>
-      <div class="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800">
-        <p class="text-xs font-bold text-blue-400">Manual assignments</p>
-        <p class="text-[11px] text-slate-400 mt-1">An authorized dispatcher assigns a responder, who confirms the assignment.</p>
+    </section>
+
+    <!-- Features -->
+    <section id="features" class="bg-navy-50 text-navy-900 scroll-mt-16">
+      <div class="max-w-6xl mx-auto px-4 sm:px-8 py-20 space-y-12">
+        <div class="max-w-2xl space-y-3">
+          <p class="text-sky-600 font-bold text-sm uppercase tracking-wider">Features</p>
+          <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight">Built for the moments networks fail</h2>
+        </div>
+        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <article class="rounded-2xl bg-white p-6 shadow-sm border border-navy-100 space-y-2">
+            <p class="text-2xl" aria-hidden="true">📳</p>
+            <h3 class="font-bold text-lg">Shake-to-SOS</h3>
+            <p class="text-navy-600 text-sm leading-relaxed">Shake the phone to start an SOS, with GPS attached when it is available.</p>
+          </article>
+          <article class="rounded-2xl bg-white p-6 shadow-sm border border-navy-100 space-y-2">
+            <p class="text-2xl" aria-hidden="true">💬</p>
+            <h3 class="font-bold text-lg">Offline SMS fallback</h3>
+            <p class="text-navy-600 text-sm leading-relaxed">No data connection? A ready-made SMS with your coordinates goes to the project gateway.</p>
+          </article>
+          <article class="rounded-2xl bg-white p-6 shadow-sm border border-navy-100 space-y-2">
+            <p class="text-2xl" aria-hidden="true">📍</p>
+            <h3 class="font-bold text-lg">Live location sharing</h3>
+            <p class="text-navy-600 text-sm leading-relaxed">Share your phone's position by consent, and stop at any time.</p>
+          </article>
+          <article class="rounded-2xl bg-white p-6 shadow-sm border border-navy-100 space-y-2">
+            <p class="text-2xl" aria-hidden="true">🤖</p>
+            <h3 class="font-bold text-lg">AI threat verification</h3>
+            <p class="text-navy-600 text-sm leading-relaxed">Each SOS is checked against news for that place and date, with cited sources and a suggested priority.</p>
+          </article>
+          <article class="rounded-2xl bg-white p-6 shadow-sm border border-navy-100 space-y-2">
+            <p class="text-2xl" aria-hidden="true">🏥</p>
+            <h3 class="font-bold text-lg">Hospital-aware routing</h3>
+            <p class="text-navy-600 text-sm leading-relaxed">Nearby hospitals are found automatically, and teams are routed to the scene and on to care.</p>
+          </article>
+          <article class="rounded-2xl bg-white p-6 shadow-sm border border-navy-100 space-y-2">
+            <p class="text-2xl" aria-hidden="true">👥</p>
+            <h3 class="font-bold text-lg">Teams and organizations</h3>
+            <p class="text-navy-600 text-sm leading-relaxed">Register your NGO, agency or ambulance service, build teams and assign work with priorities.</p>
+          </article>
+        </div>
       </div>
-      <div class="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800">
-        <p class="text-xs font-bold text-red-400">🗺️ SOS map</p>
-        <p class="text-[11px] text-slate-400 mt-1">Authorized operators can view SOS locations when coordinates are available.</p>
+    </section>
+
+    <!-- For organizations -->
+    <section id="organizations" class="bg-white text-navy-900 scroll-mt-16">
+      <div class="max-w-6xl mx-auto px-4 sm:px-8 py-20">
+        <div class="rounded-3xl hero-bg p-8 sm:p-12 grid md:grid-cols-[1fr_auto] gap-8 items-center">
+          <div class="space-y-3">
+            <h2 class="text-3xl font-extrabold tracking-tight text-white">Run your rescue operation on DisasterOps</h2>
+            <p class="text-navy-200 max-w-2xl">Create your organization, add teams and responders, and coordinate every SOS from one live console.</p>
+          </div>
+          <div class="flex flex-col sm:flex-row md:flex-col gap-3">
+            <a href="/rescue-register" class="px-6 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-navy-950 font-bold text-sm text-center">Register organization</a>
+            <button type="button" onclick="openRescueLoginModal()" class="px-6 py-3 rounded-xl border border-white/30 hover:bg-white/10 text-white font-semibold text-sm">Staff sign in</button>
+          </div>
+        </div>
       </div>
-    </div>
+    </section>
+
+    <!-- Safety notice and footer -->
+    <footer class="bg-navy-950 text-navy-300">
+      <div class="max-w-6xl mx-auto px-4 sm:px-8 py-10 space-y-6 text-sm">
+        <p class="rounded-xl border border-amber-400/30 bg-amber-400/10 text-amber-200 p-4">
+          <strong>In immediate danger, call 112.</strong> DisasterOps is a research project and is not connected to
+          government emergency services.
+        </p>
+        <div class="flex flex-col sm:flex-row justify-between gap-4">
+          <p><span class="font-bold text-white">DisasterOps</span> · AI-assisted disaster response</p>
+          <nav class="flex flex-wrap gap-4" aria-label="Footer">
+            <a href="#how-it-works" class="hover:text-white">How it works</a>
+            <a href="#features" class="hover:text-white">Features</a>
+            <a href="#organizations" class="hover:text-white">Organizations</a>
+            <a href="/docs" class="hover:text-white">API</a>
+          </nav>
+        </div>
+        <p class="text-xs text-navy-400">Map data © OpenStreetMap contributors.</p>
+      </div>
+    </footer>
   </main>
 
 
@@ -352,6 +559,18 @@
       </div>
 
       <p id="citizenNotice" role="status" class="text-sm text-blue-200"></p>
+      <section class="rounded-xl border border-slate-800 p-4 space-y-3">
+        <h2 class="font-bold">Live location of your phone</h2>
+        <p id="liveStatus" role="status" class="text-sm text-slate-300"></p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" id="liveLinkButton" onclick="requestLiveLink()"
+            class="px-3 py-2 rounded-lg bg-blue-700 text-white text-sm">Email me a sharing link</button>
+          <button type="button" id="liveStopButton" onclick="stopLiveShare()"
+            class="hidden px-3 py-2 rounded-lg bg-red-700 text-white text-sm">Stop sharing</button>
+        </div>
+        <p id="liveNotice" role="status" class="text-sm text-blue-200"></p>
+        <div id="citizenLiveMap" class="hidden" style="height:320px" aria-label="Your live location map"></div>
+      </section>
       <section class="rounded-xl border border-slate-800 p-4">
         <h2 class="font-bold">Your SOS reports</h2>
         <div id="citizenReports" class="mt-3 space-y-3"></div>
@@ -401,6 +620,64 @@
   <!-- VIEW 3: AUTHENTICATED OPERATOR DASHBOARD                       -->
   <!-- ============================================================== -->
   <main id="view-rescue-dashboard" class="flex-1 hidden px-4 sm:px-8 py-6 max-w-6xl mx-auto w-full space-y-6">
+    <a href="/navigate" class="block p-4 rounded-xl bg-blue-700 hover:bg-blue-500 text-white font-bold text-sm text-center">
+      🧭 Open navigation map: routes and turn-by-turn directions to SOS points
+    </a>
+    <section id="rescueSettingsSection" class="hidden p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-4">
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold">Settings · Rescue Teams</h2>
+          <p class="text-xs text-slate-400">Create rescue teams, manage members, and set unit readiness.</p>
+        </div>
+        <button type="button" id="toggleTeamsBtn" onclick="toggleTeamsPanel()" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-xs font-semibold text-white">Hide Teams</button>
+      </div>
+      <div id="rescueTeamsPanel" class="space-y-4">
+        <form onsubmit="handleSaveHqEmail(event)" class="p-3 rounded-lg bg-slate-800/60 border border-slate-700 flex flex-wrap items-center gap-2 text-xs">
+          <label for="hqEmailInput" class="font-bold text-slate-200">Headquarter Login Email:</label>
+          <input type="email" id="hqEmailInput" maxlength="254" placeholder="hq@example.com" class="px-3 py-2 rounded-lg input-box text-xs flex-1" required />
+          <button type="submit" class="px-3 py-2 rounded-lg bg-slate-700 text-white font-semibold text-xs">Save HQ Email</button>
+          <span id="hqEmailNotice" role="status" class="text-xs text-emerald-400"></span>
+        </form>
+        <form onsubmit="handleCreateTeam(event)" class="p-3 rounded-lg bg-slate-800/60 border border-slate-700 space-y-3 text-xs">
+          <p class="font-bold text-slate-200">Create New Rescue Team &amp; Login</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input type="text" id="newTeamName" minlength="2" maxlength="80" placeholder="Team name (e.g. Alpha Boat Unit)" class="px-3 py-2 rounded-lg input-box text-xs" required />
+            <select id="newTeamUnitType" aria-label="Unit type" class="px-3 py-2 rounded-lg input-box text-xs">
+              <option value="GENERAL">General Rescue</option>
+              <option value="BOAT">Boat / Flood Unit</option>
+              <option value="AMBULANCE">Ambulance Unit</option>
+              <option value="MEDICAL">Medical Team</option>
+              <option value="SEARCH">Search &amp; Evacuation</option>
+            </select>
+            <input type="email" id="newTeamEmail" maxlength="254" placeholder="Team email for location link (e.g. team@example.com)" class="px-3 py-2 rounded-lg input-box text-xs sm:col-span-2" required />
+            <input type="text" id="newTeamUsername" minlength="3" maxlength="40" pattern="[a-zA-Z0-9_-]+" placeholder="Team login username (e.g. panda123)" class="px-3 py-2 rounded-lg input-box text-xs font-mono" required />
+            <input type="password" id="newTeamPassword" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Team login password (min 8 chars)" class="px-3 py-2 rounded-lg input-box text-xs font-mono" required />
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <p id="teamNotice" role="status" class="text-xs text-slate-300"></p>
+            <button type="submit" class="px-4 py-2 rounded-lg bg-blue-700 text-white font-semibold text-xs">Create Team</button>
+          </div>
+        </form>
+        <div id="rescueTeamsList" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <section id="responderLiveSection" class="hidden p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-bold text-white">Team Live Location (Blue Dot)</h2>
+          <p id="responderLocationStatus" role="status" class="text-xs text-slate-300">Checking team location...</p>
+        </div>
+        <button type="button" onclick="requestTeamLiveLink()" class="px-3 py-2 rounded-lg bg-blue-700 text-white text-xs font-semibold">Send location link to team email</button>
+      </div>
+      <form onsubmit="handleSaveTeamEmail(event)" class="flex flex-wrap items-center gap-2 text-xs">
+        <label for="teamEmailInput" class="font-semibold text-slate-300">Team Login / Location Email:</label>
+        <input type="email" id="teamEmailInput" maxlength="254" placeholder="team@example.com" class="px-3 py-1.5 rounded-lg input-box text-xs flex-1" required />
+        <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-700 text-white font-semibold text-xs">Update Email</button>
+      </form>
+      <p id="responderLocationNotice" role="status" class="text-xs text-emerald-400"></p>
+    </section>
+
     <section class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
       <div class="flex items-center justify-between gap-3">
         <h1 id="workQueueTitle" class="text-xl font-bold">SOS review queue</h1>
@@ -410,16 +687,39 @@
       <div id="workQueue" class="space-y-3"></div>
       <div id="queuePages" class="flex gap-2"></div>
     </section>
+    <section id="responderLiveSection" class="hidden p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-bold text-white">Team Live Location (Blue Dot)</h2>
+          <p id="responderLocationStatus" role="status" class="text-xs text-slate-300">Checking team location...</p>
+        </div>
+        <button type="button" onclick="requestTeamLiveLink()" class="px-3 py-2 rounded-lg bg-blue-700 text-white text-xs font-semibold">Send location link to team email</button>
+      </div>
+      <form onsubmit="handleSaveTeamEmail(event)" class="flex flex-wrap items-center gap-2 text-xs">
+        <label for="teamEmailInput" class="font-semibold text-slate-300">Team Login / Location Email:</label>
+        <input type="email" id="teamEmailInput" maxlength="254" placeholder="team@example.com" class="px-3 py-1.5 rounded-lg input-box text-xs flex-1" required />
+        <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-700 text-white font-semibold text-xs">Update Email</button>
+      </form>
+      <p id="responderLocationNotice" role="status" class="text-xs text-emerald-400"></p>
+    </section>
+
     <section class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
-      <h2 class="font-bold">Report locations on this page</h2>
+      <h2 class="font-bold">SOS reports and live locations</h2>
+      <p id="rescueLiveStatus" role="status" class="text-sm text-slate-300"></p>
+      <div id="rescueLiveList" class="space-y-3"></div>
       <div id="rescueLeafletMap" aria-label="SOS report map"></div>
     </section>
   </main>
 
-  <div id="modal-rescue-login"
-    class="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm hidden flex items-center justify-center p-4">
-    <div class="w-full max-w-sm bg-[#111a2e] border border-red-500/50 rounded-2xl shadow-2xl p-6 space-y-4 relative">
-      <button onclick="closeModal('modal-rescue-login')"
+  <div id="modal-rescue-login" class="auth-page fixed inset-0 z-50 hidden" role="main">
+    <div class="auth-topbar">
+      <a href="/" class="flex items-center gap-2 font-bold text-white" onclick="event.preventDefault(); closeModal('modal-rescue-login')">
+        <span aria-hidden="true">🛡️</span> DisasterOps
+      </a>
+      <a href="/" class="text-sm text-sky-300 hover:text-white" onclick="event.preventDefault(); closeModal('modal-rescue-login')">← Back to home</a>
+    </div>
+    <div class="auth-card w-full max-w-sm bg-[#15233d] border border-red-500/50 rounded-2xl shadow-2xl p-6 space-y-4 relative">
+      <button onclick="closeModal('modal-rescue-login')" aria-label="Close"
         class="absolute top-4 right-4 text-slate-400 hover:text-white font-bold">✕</button>
 
       <div class="flex items-center gap-2.5">
@@ -435,8 +735,8 @@
 
       <form onsubmit="handleRescueLogin(event)" class="space-y-3 text-xs">
         <div>
-          <label class="block font-semibold text-slate-300 uppercase mb-1">Username</label>
-          <input type="text" id="rescueUser" autocomplete="username"
+          <label class="block font-semibold text-slate-300 uppercase mb-1">Email or Username</label>
+          <input type="text" id="rescueUser" autocomplete="username" placeholder="hq@example.com or rescue123"
             class="w-full px-3 py-2 rounded-lg input-box text-xs font-mono font-bold" required />
         </div>
         <div>
@@ -449,40 +749,76 @@
           class="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shadow-lg shadow-red-600/30">
           Sign in
         </button>
+        <p class="text-center text-slate-400 pt-1">
+          New rescue company or agency?
+          <a href="/rescue-register" class="text-blue-400 underline font-semibold">Register organization</a>
+        </p>
       </form>
+      <p class="text-center text-slate-400 text-xs pt-1">New organization?
+        <a href="/rescue-register" class="text-sky-300 hover:text-white font-semibold">Register it here</a></p>
     </div>
   </div>
 
 
   <!-- ============================================================== -->
-  <!-- MODAL: CITIZEN REGISTRATION (Fast: Name, Pwd, Confirm, Phone)  -->
+  <!-- MODAL: UNIFIED REGISTRATION (Citizen vs Rescue Account Choice) -->
   <!-- ============================================================== -->
-  <div id="modal-register"
-    class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
+  <div id="modal-register" class="auth-page fixed inset-0 z-50 hidden" role="main">
+    <div class="auth-topbar">
+      <a href="/" class="flex items-center gap-2 font-bold text-white" onclick="event.preventDefault(); closeModal('modal-register')">
+        <span aria-hidden="true">🛡️</span> DisasterOps
+      </a>
+      <a href="/" class="text-sm text-sky-300 hover:text-white" onclick="event.preventDefault(); closeModal('modal-register')">← Back to home</a>
+    </div>
     <div
-      class="w-full max-w-sm bg-[#111a2e] border border-[#1e2c47] rounded-2xl shadow-2xl p-6 space-y-4 relative text-xs">
-      <button onclick="closeModal('modal-register')"
+      class="auth-card w-full max-w-md bg-[#15233d] border border-[#314566] rounded-2xl shadow-2xl p-6 space-y-4 relative text-xs">
+      <button onclick="closeModal('modal-register')" aria-label="Close"
         class="absolute top-4 right-4 text-slate-400 hover:text-white font-bold">✕</button>
 
-      <div class="flex items-center gap-2">
-        <span class="text-xl">🛡️</span>
-        <h2 class="text-base font-bold text-white">Fast Citizen Sign Up</h2>
+      <!-- Step 1: Choose Account Type -->
+      <div id="regStepChoose" class="space-y-3">
+        <div>
+          <h2 class="text-base font-bold text-white">Create an Account</h2>
+          <p class="text-xs text-slate-400">Choose the type of account you want to register</p>
+        </div>
+        <button type="button" onclick="selectSignupType('citizen')"
+          class="w-full p-4 rounded-xl bg-slate-900 hover:bg-slate-800 border border-blue-500/40 text-left space-y-1 transition-all">
+          <p class="text-sm font-bold text-white">🛡️ Citizen Account</p>
+          <p class="text-xs text-slate-400">For individuals: send SOS alerts, share live location, and view hospital resources.</p>
+        </button>
+        <button type="button" onclick="selectSignupType('rescue')"
+          class="w-full p-4 rounded-xl bg-slate-900 hover:bg-slate-800 border border-red-500/40 text-left space-y-1 transition-all">
+          <p class="text-sm font-bold text-white">🏢 Rescue Organization / Department</p>
+          <p class="text-xs text-slate-400">For rescue companies, NGOs, medical units, and agencies: create teams and dispatch rescues.</p>
+        </button>
+        <p class="text-center text-slate-400 text-xs pt-1">Already have an account?
+          <a href="/signin" class="text-sky-300 hover:text-white font-semibold" onclick="event.preventDefault(); openLoginModal()">Sign in</a></p>
       </div>
 
-      <form onsubmit="handleCitizenRegister(event)" class="space-y-3">
+      <!-- Step 2A: Citizen Sign Up Form -->
+      <form id="regCitizenForm" onsubmit="handleCitizenRegister(event)" class="hidden space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold text-white flex items-center gap-2"><span>🛡️</span> Citizen Sign Up</h2>
+          <button type="button" onclick="selectSignupType('choose')" class="text-blue-400 underline text-xs">← Back</button>
+        </div>
+        <a href="/api/v1/auth/google/start" data-google-button
+          class="hidden w-full py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2" style="background:#ffffff;color:#0f172a">
+          <span aria-hidden="true" class="font-black" style="color:#2563eb">G</span> Continue with Google
+        </a>
+        <p data-google-button class="hidden text-center text-slate-500">or use email</p>
         <div>
-          <label class="block uppercase font-semibold text-slate-300 mb-0.5">Username *</label>
-          <input type="text" id="regUsername" autocomplete="username" minlength="3" maxlength="40"
+          <label for="regEmail" class="block uppercase font-semibold text-slate-300 mb-0.5">Email *</label>
+          <input type="email" id="regEmail" autocomplete="email" maxlength="254" placeholder="you@example.com"
             class="w-full px-3 py-2 rounded-lg input-box text-xs" required />
         </div>
         <div>
           <label class="block uppercase font-semibold text-slate-300 mb-0.5">Create Password *</label>
-          <input type="password" id="regPassword" autocomplete="new-password" minlength="12" maxlength="128" placeholder="At least 12 characters"
+          <input type="password" id="regPassword" autocomplete="new-password" minlength="8" maxlength="128" placeholder="At least 8 characters"
             class="w-full px-3 py-2 rounded-lg input-box text-xs font-mono" required />
         </div>
         <div>
           <label class="block uppercase font-semibold text-slate-300 mb-0.5">Confirm Password *</label>
-          <input type="password" id="regConfirmPassword" autocomplete="new-password" placeholder="Re-enter password"
+          <input type="password" id="regConfirmPassword" autocomplete="new-password" minlength="8" placeholder="Re-enter password"
             class="w-full px-3 py-2 rounded-lg input-box text-xs font-mono" required />
         </div>
         <div>
@@ -491,10 +827,62 @@
             class="w-full px-3 py-2 rounded-lg input-box text-xs" />
         </div>
 
+        <p class="text-slate-400">We email you a verification link. Open it on your phone to activate your account.</p>
         <p id="regError" class="text-red-400 text-xs hidden"></p>
+        <p id="regNotice" role="status" class="text-emerald-400 text-xs hidden"></p>
         <button type="submit"
           class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md shadow-blue-600/30">
-          Create & Open Account →
+          Email me a verification link →
+        </button>
+      </form>
+
+      <!-- Step 2B: Rescue Organization / Company Sign Up Form -->
+      <form id="regRescueForm" onsubmit="handleRescueOrgRegister(event)" class="hidden space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold text-white flex items-center gap-2"><span>🏢</span> Rescue Account Sign Up</h2>
+          <button type="button" onclick="selectSignupType('choose')" class="text-blue-400 underline text-xs">← Back</button>
+        </div>
+        <div>
+          <label for="regOrgName" class="block uppercase font-semibold text-slate-300 mb-0.5">Organization / Company Name *</label>
+          <input type="text" id="regOrgName" minlength="2" maxlength="120" placeholder="e.g. MedRescue Corp or NDRF Unit 7"
+            class="w-full px-3 py-2 rounded-lg input-box text-xs" required />
+        </div>
+        <div>
+          <label for="regOrgType" class="block uppercase font-semibold text-slate-300 mb-0.5">Organization Type *</label>
+          <select id="regOrgType" class="w-full px-3 py-2 rounded-lg input-box text-xs">
+            <option value="NGO">NGO / Relief Agency</option>
+            <option value="PRIVATE_MEDICAL">Private Medical / Ambulance Company</option>
+            <option value="GOVERNMENT">Government / Municipal Rescue</option>
+            <option value="VOLUNTEER">Volunteer Search &amp; Rescue</option>
+          </select>
+        </div>
+        <div>
+          <label for="regOrgEmail" class="block uppercase font-semibold text-slate-300 mb-0.5">Official HQ Email *</label>
+          <input type="email" id="regOrgEmail" autocomplete="email" maxlength="254" placeholder="hq@company.example.com"
+            class="w-full px-3 py-2 rounded-lg input-box text-xs" required />
+        </div>
+        <div>
+          <label for="regOrgUsername" class="block uppercase font-semibold text-slate-300 mb-0.5">HQ Username *</label>
+          <input type="text" id="regOrgUsername" minlength="3" maxlength="40" pattern="[a-zA-Z0-9_-]+" autocomplete="username" placeholder="e.g. medrescue_hq"
+            class="w-full px-3 py-2 rounded-lg input-box text-xs font-mono" required />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="regOrgPassword" class="block uppercase font-semibold text-slate-300 mb-0.5">Password (8+ chars) *</label>
+            <input type="password" id="regOrgPassword" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Min 8 chars"
+              class="w-full px-3 py-2 rounded-lg input-box text-xs font-mono" required />
+          </div>
+          <div>
+            <label for="regOrgConfirm" class="block uppercase font-semibold text-slate-300 mb-0.5">Confirm *</label>
+            <input type="password" id="regOrgConfirm" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Re-enter"
+              class="w-full px-3 py-2 rounded-lg input-box text-xs font-mono" required />
+          </div>
+        </div>
+        <p id="regOrgError" class="text-red-400 text-xs hidden"></p>
+        <p id="regOrgNotice" role="status" class="text-emerald-400 text-xs hidden"></p>
+        <button type="submit"
+          class="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shadow-lg shadow-red-600/30">
+          Create Rescue Organization &amp; Verify Email →
         </button>
       </form>
     </div>
@@ -504,11 +892,16 @@
   <!-- ============================================================== -->
   <!-- MODAL: CITIZEN SIGN IN                                         -->
   <!-- ============================================================== -->
-  <div id="modal-login"
-    class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
+  <div id="modal-login" class="auth-page fixed inset-0 z-50 hidden" role="main">
+    <div class="auth-topbar">
+      <a href="/" class="flex items-center gap-2 font-bold text-white" onclick="event.preventDefault(); closeModal('modal-login')">
+        <span aria-hidden="true">🛡️</span> DisasterOps
+      </a>
+      <a href="/" class="text-sm text-sky-300 hover:text-white" onclick="event.preventDefault(); closeModal('modal-login')">← Back to home</a>
+    </div>
     <div
-      class="w-full max-w-sm bg-[#111a2e] border border-[#1e2c47] rounded-2xl shadow-2xl p-6 space-y-4 relative text-xs">
-      <button onclick="closeModal('modal-login')"
+      class="auth-card w-full max-w-sm bg-[#15233d] border border-[#314566] rounded-2xl shadow-2xl p-6 space-y-4 relative text-xs">
+      <button onclick="closeModal('modal-login')" aria-label="Close"
         class="absolute top-4 right-4 text-slate-400 hover:text-white font-bold">✕</button>
 
       <div class="flex justify-between items-center">
@@ -518,9 +911,14 @@
       </div>
 
       <form onsubmit="handleCitizenLogin(event)" class="space-y-3">
+        <a href="/api/v1/auth/google/start" data-google-button
+          class="hidden w-full py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2" style="background:#ffffff;color:#0f172a">
+          <span aria-hidden="true" class="font-black" style="color:#2563eb">G</span> Continue with Google
+        </a>
+        <p data-google-button class="hidden text-center text-slate-500">or use email</p>
         <div>
-          <label class="block uppercase font-semibold text-slate-300 mb-0.5">Username</label>
-          <input type="text" id="loginUsername" autocomplete="username" placeholder="Username"
+          <label for="loginEmail" class="block uppercase font-semibold text-slate-300 mb-0.5">Email</label>
+          <input type="text" inputmode="email" autocapitalize="none" id="loginEmail" autocomplete="username" placeholder="you@example.com"
             class="w-full px-3 py-2 rounded-lg input-box text-xs" required />
         </div>
         <div>
@@ -534,6 +932,8 @@
           Sign In
         </button>
       </form>
+      <p class="text-center text-slate-400 pt-1">New here?
+        <a href="/signup" class="text-sky-300 hover:text-white font-semibold" onclick="event.preventDefault(); openRegisterModal()">Create an account</a></p>
     </div>
   </div>
 

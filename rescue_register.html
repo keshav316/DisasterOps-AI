@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Register Rescue Organization – DisasterOps AI</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    body { background: radial-gradient(circle at top, #111d38 0%, #080d1a 100%); color: #f1f5f9; min-height: 100vh; font-family: system-ui, -apple-system, sans-serif; }
+    .input-box { background-color: #0b1222; border: 1px solid #1e2c47; color: #f8fafc; }
+    .input-box:focus { outline: none; border-color: #3b82f6; }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen items-center justify-center p-4">
+  <main class="w-full max-w-md bg-[#111a2e] border border-red-500/40 rounded-2xl shadow-2xl p-6 space-y-5">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-xl bg-red-600/20 text-red-400 border border-red-500/40 flex items-center justify-center text-xl font-bold">🏢</div>
+        <div>
+          <h1 class="text-base font-bold text-white">Rescue Organization Sign Up</h1>
+          <p class="text-xs text-slate-400">Create an HQ command account for your company or agency</p>
+        </div>
+      </div>
+      <a href="/" class="text-xs text-blue-400 underline">Back</a>
+    </div>
+
+    <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-xs text-slate-300 space-y-1">
+      <p class="font-bold text-white">Onboarding Flow</p>
+      <p>1. Register your organization &amp; official HQ email.</p>
+      <p>2. Verify via the link sent to your email.</p>
+      <p>3. Sign in to create rescue teams and dispatch prioritized SOS assignments.</p>
+    </div>
+
+    <form id="orgForm" class="space-y-3 text-xs">
+      <div>
+        <label for="orgName" class="block uppercase font-semibold text-slate-300 mb-1">Organization / Company Name *</label>
+        <input type="text" id="orgName" minlength="2" maxlength="120" placeholder="e.g. MedRescue Corp or NDRF Unit 7" class="w-full px-3 py-2 rounded-lg input-box" required />
+      </div>
+      <div>
+        <label for="orgType" class="block uppercase font-semibold text-slate-300 mb-1">Organization Type *</label>
+        <select id="orgType" class="w-full px-3 py-2 rounded-lg input-box">
+          <option value="NGO">NGO / Relief Agency</option>
+          <option value="PRIVATE_MEDICAL">Private Medical / Ambulance Company</option>
+          <option value="GOVERNMENT">Government / Municipal Rescue</option>
+          <option value="VOLUNTEER">Volunteer Search &amp; Rescue</option>
+        </select>
+      </div>
+      <div>
+        <label for="orgEmail" class="block uppercase font-semibold text-slate-300 mb-1">Official HQ Email *</label>
+        <input type="email" id="orgEmail" maxlength="254" autocomplete="email" placeholder="hq@company.example.com" class="w-full px-3 py-2 rounded-lg input-box" required />
+      </div>
+      <div>
+        <label for="orgUsername" class="block uppercase font-semibold text-slate-300 mb-1">HQ Username *</label>
+        <input type="text" id="orgUsername" minlength="3" maxlength="40" pattern="[a-zA-Z0-9_-]+" autocomplete="username" placeholder="e.g. medrescue_hq" class="w-full px-3 py-2 rounded-lg input-box font-mono" required />
+      </div>
+      <div>
+        <label for="orgPassword" class="block uppercase font-semibold text-slate-300 mb-1">Password (min 8 chars) *</label>
+        <input type="password" id="orgPassword" minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters" class="w-full px-3 py-2 rounded-lg input-box font-mono" required />
+      </div>
+      <div>
+        <label for="orgConfirm" class="block uppercase font-semibold text-slate-300 mb-1">Confirm Password *</label>
+        <input type="password" id="orgConfirm" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Re-enter password" class="w-full px-3 py-2 rounded-lg input-box font-mono" required />
+      </div>
+
+      <p id="orgError" class="text-red-400 text-xs hidden"></p>
+      <p id="orgNotice" role="status" class="text-emerald-400 text-xs hidden"></p>
+      <button type="submit" id="orgSubmit" class="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shadow-lg shadow-red-600/30">
+        Create Organization &amp; Send Verification Email →
+      </button>
+    </form>
+  </main>
+
+  <script>
+    "use strict";
+    const $ = id => document.getElementById(id);
+    $("orgForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      $("orgError").classList.add("hidden");
+      $("orgNotice").classList.add("hidden");
+      const pwd = $("orgPassword").value;
+      if (pwd !== $("orgConfirm").value) {
+        $("orgError").textContent = "Passwords do not match.";
+        $("orgError").classList.remove("hidden");
+        return;
+      }
+      $("orgSubmit").disabled = true;
+      try {
+        const res = await fetch("/api/v1/auth/register-rescue", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            organization_name: $("orgName").value.trim(),
+            org_type: $("orgType").value,
+            email: $("orgEmail").value.trim().toLowerCase(),
+            username: $("orgUsername").value.trim().toLowerCase(),
+            password: pwd,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || "Registration failed.");
+        $("orgForm").reset();
+        $("orgNotice").textContent = "Check your organization email for a verification link (valid for 30 minutes). Once verified, return to Rescue Dept to sign in.";
+        $("orgNotice").classList.remove("hidden");
+      } catch (err) {
+        $("orgError").textContent = err.message;
+        $("orgError").classList.remove("hidden");
+      } finally {
+        $("orgPassword").value = "";
+        $("orgConfirm").value = "";
+        $("orgSubmit").disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

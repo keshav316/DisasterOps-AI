@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Rescue Navigation – DisasterOps</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; background: #0b1528; color: #e2e8f0; }
+    body { display: flex; flex-direction: column; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: #15233d;
+             border-bottom: 1px solid #314566; }
+    header h1 { font-size: 16px; margin: 0 auto 0 0; }
+    header a { color: #7dd3fc; font-size: 14px; }
+    button { font: inherit; font-size: 14px; font-weight: 600; border: 0; border-radius: 10px; padding: 9px 12px;
+             cursor: pointer; color: #fff; background: #314566; }
+    button.primary { background: #0284c7; }
+    button.go { background: #16a34a; }
+    button:disabled { opacity: .55; cursor: default; }
+    #status { width: 100%; font-size: 13px; color: #cbd5e1; min-height: 1.2em; }
+    #status.warn { color: #fbbf24; } #status.err { color: #f87171; }
+    main { flex: 1; display: flex; min-height: 0; }
+    #map { flex: 1; min-height: 0; }
+    #sheet { width: 360px; display: flex; flex-direction: column; background: #15233d; border-left: 1px solid #314566; }
+    #sheetHandle { display: none; }
+    #summary { padding: 12px; border-bottom: 1px solid #314566; }
+    #summary strong { font-size: 18px; display: block; }
+    #routeNote { font-size: 13px; color: #fbbf24; margin-top: 4px; }
+    #steps { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+    #steps li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px;
+                border-bottom: 1px solid #233451; font-size: 14px; }
+    #steps li span:last-child { color: #94a3b8; white-space: nowrap; }
+    .popup p { margin: 4px 0; } .popup button { margin: 6px 6px 0 0; }
+    /* Phones: the directions become a bottom sheet that can be collapsed. */
+    @media (max-width: 767px) {
+      main { position: relative; }
+      #sheet { position: absolute; left: 0; right: 0; bottom: 0; width: auto; max-height: 55%; z-index: 1000;
+               border-left: 0; border-top: 1px solid #314566; border-radius: 16px 16px 0 0;
+               padding-bottom: env(safe-area-inset-bottom); }
+      #sheetHandle { display: block; width: 100%; background: transparent; color: #94a3b8; font-size: 13px; padding: 8px; }
+      #sheet.collapsed #steps { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🧭 Rescue navigation</h1>
+    <button type="button" id="nearestBtn" class="primary" disabled>Nearest SOS</button>
+    <button type="button" id="centerBtn">My location</button>
+    <button type="button" id="clearBtn" hidden>End route</button>
+    <a href="/">Dashboard</a>
+    <p id="status" role="status">Loading…</p>
+  </header>
+  <main>
+    <div id="map" aria-label="Rescue map"></div>
+    <section id="sheet" aria-label="Directions">
+      <button type="button" id="sheetHandle" aria-expanded="true">▾ Hide directions</button>
+      <div id="summary">
+        <strong id="summaryMain">No route yet</strong>
+        <span id="summaryTarget">Tap a red SOS marker, then “Navigate here”.</span>
+        <div id="routeNote" role="status"></div>
+      </div>
+      <ol id="steps"></ol>
+    </section>
+  </main>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin=""></script>
+  <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"
+    integrity="sha384-Le/Ab4WG5Ezkdf4RS5P5eZrpmvNgcZ4QcTozVDXGoOsTxGroBLM4e9OSqeh6V26n" crossorigin=""></script>
+  <script src="/navigate.js"></script>
+</body>
+</html>

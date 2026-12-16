@@ -7,7 +7,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
-from conftest import PASSWORD, PHONE, SECRET, login, provision, register
+from conftest import CITIZEN, PASSWORD, PHONE, SECRET, login, provision, register
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -43,25 +43,25 @@ def sms_event(message, event_id="synthetic-1"):
     ).encode()
 
 
-def test_auth_hash_session_roles_and_redacted_errors(client, engine):
+def test_auth_hash_session_roles_and_redacted_errors(client, outbox, engine):
     assert send_sos(client).status_code == 401
     assert client.get(API + "/rescue/reports").status_code == 401
     forged = client.post(
         API + "/auth/register",
         json={
-            "username": "citizen_1",
+            "email": CITIZEN,
             "password": PASSWORD,
             "role": "dispatcher",
         },
     )
     assert forged.status_code == 422
     assert PASSWORD not in forged.text
-    register(client)
+    register(client, outbox)
     denied = client.post(
-        API + "/auth/login", json={"username": "citizen_1", "password": "wrong"}
+        API + "/auth/login", json={"email": CITIZEN, "password": "wrong"}
     )
     assert denied.status_code == 401
-    session = login(client, "CITIZEN_1")
+    session = login(client, CITIZEN.upper())
     cookie = session.headers["set-cookie"]
     assert all(
         attribute in cookie.lower()
@@ -69,7 +69,7 @@ def test_auth_hash_session_roles_and_redacted_errors(client, engine):
     )
     token = client.cookies.get(COOKIE)
     with Session(engine) as db:
-        account = db.scalar(select(Account))
+        account = db.scalar(select(Account).where(Account.username.startswith("c_")))
         assert account.password_hash.startswith("$argon2id$")
         assert PASSWORD not in account.password_hash
         assert db.get(LoginSession, token_digest(token)).account_id == account.id
@@ -91,10 +91,10 @@ def test_auth_hash_session_roles_and_redacted_errors(client, engine):
 
 
 def test_sos_persistence_idempotency_isolation_and_checkin(
-    client, app, settings, engine
+    client, outbox, app, settings, engine
 ):
-    register(client)
-    login(client, "citizen_1")
+    register(client, outbox)
+    login(client, CITIZEN)
     request_id = str(uuid4())
     response = send_sos(client, request_id=request_id, latitude=28.6, longitude=77.2)
     assert response.status_code == 201
@@ -115,23 +115,23 @@ def test_sos_persistence_idempotency_isolation_and_checkin(
     with TestClient(
         create_app(settings, engine), base_url="https://testserver"
     ) as after_restart:
-        login(after_restart, "citizen_1")
+        login(after_restart, CITIZEN)
         data = after_restart.get(own).json()
         assert data["latitude"] == 28.6
         assert "phone" not in data
         assert data["assignment"] is None
         assert after_restart.get(API + "/auth/me").json()["safety_status"] == "SAFE"
-    register(client, "other_citizen")
-    login(client, "other_citizen")
+    register(client, outbox, "other@example.com")
+    login(client, "other@example.com")
     assert client.get(own).status_code == 404
     assert client.get(API + "/citizen/sos").json() == []
     assert client.get(API + "/citizens").status_code == 404
     assert client.get(API + "/rescue/live-map").status_code == 404
 
 
-def test_manual_assignment_requires_dispatcher_and_assigned_responder(client, engine):
-    register(client)
-    login(client, "citizen_1")
+def test_manual_assignment_requires_dispatcher_and_assigned_responder(client, outbox, engine):
+    register(client, outbox)
+    login(client, CITIZEN)
     report = send_sos(client, latitude=28.6, longitude=77.2).json()
     report_id = report["report_id"]
     incident_path = API + "/rescue/incidents"
@@ -170,7 +170,7 @@ def test_manual_assignment_requires_dispatcher_and_assigned_responder(client, en
     confirmed = client.post(confirm).json()
     assert confirmed["status"] == "CONFIRMED" and confirmed["confirmed_at"]
     assert client.post(confirm).json() == confirmed
-    login(client, "citizen_1")
+    login(client, CITIZEN)
     assert (
         client.get(API + "/citizen/sos/" + report_id).json()["assignment"] == confirmed
     )
@@ -226,14 +226,14 @@ def test_sms_rejects_invalid_signatures_and_persists_valid_event(
 
 
 def test_location_consent_is_single_use_expiring_and_owner_scoped(
-    client, engine, settings, monkeypatch
+    client, outbox, engine, settings, monkeypatch
 ):
     from pydantic import SecretStr
 
     from disasterops.routers import location
 
-    register(client)
-    login(client, "citizen_1")
+    register(client, outbox)
+    login(client, CITIZEN)
     report = send_sos(client).json()
     url = API + "/locate/request"
     assert client.post(url, json=report).status_code == 403
@@ -301,13 +301,24 @@ def test_postgres_concurrent_webhook_deliveries(client, engine):
     assert statuses.count("duplicate_ignored") == 3
 
 
-def test_failed_storage_does_not_acknowledge(client, monkeypatch):
+def test_local_http_accepts_both_loopback_spellings_only():
+    from disasterops.main import allowed_origins
+
+    local = allowed_origins("http://localhost:8000")
+    assert {"http://localhost:8000", "http://127.0.0.1:8000", "http://[::1]:8000"} <= local
+    assert "http://127.0.0.1:9000" not in local
+    assert "http://evil.example:8000" not in local
+    assert allowed_origins("https://demo.example") == {"https://demo.example"}
+    assert allowed_origins("http://127.0.0.1:8000") >= {"http://localhost:8000"}
+
+
+def test_failed_storage_does_not_acknowledge(client, outbox, monkeypatch):
     from sqlalchemy.exc import SQLAlchemyError
 
     from disasterops.routers import citizen
 
-    register(client)
-    login(client, "citizen_1")
+    register(client, outbox)
+    login(client, CITIZEN)
 
     def unavailable(*_args):
         raise SQLAlchemyError("private diagnostic")

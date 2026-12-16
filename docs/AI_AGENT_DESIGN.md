@@ -1,6 +1,6 @@
 # Proposed AI agent design
 
-No AI agent, model call, LangGraph workflow or optimizer is executable in the current application. Design these after deterministic contracts and evaluation are stable. See [Guardrails](GUARDRAILS.md).
+One advisory triage pipeline is implemented (see the README and ADR-013): it reads OpenStreetMap and news sources and asks one model for a validated, cited verdict. No other agent, LangGraph workflow or optimizer is executable. Design these after deterministic contracts and evaluation are stable. See [Guardrails](GUARDRAILS.md).
 
 | Agent | Input and state | Tool boundary and output | Failure, approval and evaluation |
 | --- | --- | --- | --- |

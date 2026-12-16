@@ -1,9 +1,13 @@
 // The offline cache contains only the shared UI shell. Private requests use the network.
-const CACHE = "disasterops-phase0-v1";
+// Bump CACHE whenever the shell changes so old copies are removed.
+const CACHE = "disasterops-shell-v3";
 const SHELL = ["/", "/app.js", "/styles.css"];
 
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: "reload" skips the browser's HTTP cache so the newest files are stored.
+  event.waitUntil(caches.open(CACHE)
+    .then(cache => cache.addAll(SHELL.map(url => new Request(url, { cache: "reload" }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", event => {
@@ -17,15 +21,15 @@ self.addEventListener("fetch", event => {
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin ||
       url.search || !SHELL.includes(url.pathname)) return;
-  event.respondWith(fetch(request).then(async response => {
-    if (response.ok) {
-      try {
-        const cache = await caches.open(CACHE);
-        await cache.put(request, response.clone());
-      } catch {
-        // Storage availability does not affect the online response.
+  // Network first: online users always get the latest version (revalidated with
+  // the server), and the cached copy is used only when the network fails.
+  event.respondWith(
+    fetch(request, { cache: "no-cache" }).then(response => {
+      if (response.ok) {
+        const copy = response.clone();
+        caches.open(CACHE).then(cache => cache.put(request, copy)).catch(() => {});
       }
-    }
-    return response;
-  }).catch(async () => (await caches.match(request, { cacheName: CACHE })) || Response.error()));
+      return response;
+    }).catch(async () => (await caches.match(request, { cacheName: CACHE })) || Response.error()),
+  );
 });

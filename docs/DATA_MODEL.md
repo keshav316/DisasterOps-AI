@@ -1,21 +1,28 @@
 # Data model
 
-The active sources are [models.py](../disasterops/models.py) and [0001_phase0](../migrations/versions/0001_phase0.py). PostgreSQL is required at runtime. Legacy [schema.sql](../schema.sql) is historical. Dates use timezone-aware UTC application timestamps. Entity IDs are UUID strings in the current database.
+The active sources are [models.py](../disasterops/models.py) and the revisions [0001_phase0](../migrations/versions/0001_phase0.py) and [0002_email_live](../migrations/versions/0002_email_live_location.py). PostgreSQL is required at runtime. Legacy [schema.sql](../schema.sql) is historical. Dates use timezone-aware UTC application timestamps. Entity IDs are UUID strings in the current database.
 
 | Table | Keys and constraints | Fields, indexes and sensitivity |
 | --- | --- | --- |
 | accounts | id PK, unique username, role check | citizen/dispatcher/responder, Argon2id hash, nullable unverified phone. Unique username lookup. |
 | login_sessions | token_hash PK, account_id FK with cascade delete | SHA-256 token digest, expires_at. Both account and expiry indexed. |
+| citizen_emails | account_id PK/FK, unique email | verified_at. Email accounts keep a random internal username. |
+| email_links | id PK, unique token_hash, purpose check, nullable account FK | signup, share or notice. 30-minute expiry. Pending password hash and phone are cleared on use. Rows older than a day are purged on the next send. |
+| live_shares | account_id PK/FK, unique token_hash, coordinate pair check | Latest position only, no history. Deleted on stop. Expired after 8 hours and purged on the next start or dispatcher read. |
 | citizen_safety | account_id PK/FK, checked SAFE or NEEDS_HELP | updated_at. No row means unknown. Separate from SOS. |
 | sos_reports | id PK, nullable account FK, unique account/client_request pair, unique gateway_event_id | Coordinates both null or valid pair. Source, message, phone, battery, accuracy, received_at. Account and received time indexed. Raw reports are sensitive. |
 | incidents | id PK, unique report FK, opener account FK | opened_at. No stored lifecycle status. |
 | rescue_assignments | id PK, unique incident FK, responder and assigning account FKs | assigned_at and nullable confirmed_at. Responder indexed. Role and ownership enforced in API. |
+| report_insights | report_id PK/FK with cascade delete, status and verdict checks | Advisory AI result for one report: place, verdict, confidence, event type, summary, suggested priority, JSON sources and hospitals, error code, model, updated_at. Revision `0006_report_insights`. Never changes the report itself. |
 | location_requests | id PK, report and requester FKs, unique token_hash | Both FKs indexed. Expiry, submission time, and consented coordinates. Only the requesting dispatcher can retrieve the result. |
 
 ```mermaid
 erDiagram
   ACCOUNT ||--o{ LOGIN_SESSION : owns
   ACCOUNT ||--o| CITIZEN_SAFETY : records
+  ACCOUNT ||--o| CITIZEN_EMAIL : verifies
+  ACCOUNT ||--o| LIVE_SHARE : shares
+  ACCOUNT o|--o{ EMAIL_LINK : receives
   ACCOUNT o|--o{ SOS_REPORT : submits
   SOS_REPORT ||--o| INCIDENT : anchors
   ACCOUNT ||--o{ INCIDENT : opens
