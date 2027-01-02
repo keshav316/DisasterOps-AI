@@ -33,3 +33,7 @@ Resolve the published variants and seeds and verify the pinned fixtures before c
 The hosted Scenarios view saves validated versions in Neon. Starting a comparison sends an idempotency key through the Next.js server route to the internal FastAPI service over a Vercel runtime binding. A short PostgreSQL transaction locks the comparison gate, reuses an existing matching claim or reserves the single active slot. Simulation runs outside that transaction. Finalization writes the state and results atomically. After expiry, the next check marks the interrupted record failed. Results retrieves saved comparisons by ID and can reopen them in another authorized browser. [Deployment](DEPLOYMENT.md).
 
 The workbench loads saved versions and run history independently. A transient hosted read failure gets up to two retries. If the saved result remains unavailable, the Results view keeps the server-reported run state and offers a read-only retry. A simulation starts when the user submits a run.
+
+## Phase 7 hosted workspaces
+
+After email verification, the user signs in and opens the workbench. Next.js checks the provider session when loading the protected page or forwarding any simulation request. The forwarded owner scopes the scenario save, comparison claim, history and export. The compare gate stays project-wide. ReportLab renders each requested PDF from the stored comparison at read time, so the report follows the same access and replay contract as CSV and JSON. [Data schema](DATA_SCHEMA.md#per-account-schema).

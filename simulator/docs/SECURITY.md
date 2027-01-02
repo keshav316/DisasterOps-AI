@@ -18,6 +18,10 @@
 
 Enable Vercel All Deployments Authentication on the project before sharing an alias. The frontend server route checks same-origin writes and forwards only allowed simulator requests through the internal service binding. Internal binding calls bypass Vercel Deployment Protection. FastAPI verifies `SIM_INTERNAL_TOKEN` in constant time on data routes. Hosted results use private no-store caching. The pooled Neon connection requires certificate and hostname verification and channel binding. Run migrations with the separate owner and grant the runtime only table and column privileges listed in the release SQL. [Deployment and verification](DEPLOYMENT.md).
 
+### Hosted account boundary
+
+Phase 7 uses Neon Auth for password handling, verified email, recovery and session validation. The Next.js server checks the session using the provider and accepts only a verified user ID. Client owner headers are discarded. Signed-in simulator writes require the same origin. The internal API requires both the bearer and a syntactically valid owner ID. Saved objects, exports and idempotency are scoped to that owner. Legacy shared records are in a schema denied to the runtime. Recovery requests use generic account messaging and reset pages suppress the referrer. Gmail's app password lives in Neon Auth settings. [Deployment and verification](DEPLOYMENT.md#phase-7-account-release).
+
 For hosted checks, record route, status and a short error class. Suppress request headers, cookies and raw exception traces from automation output. If an automation credential appears in a trace, revoke that credential and verify that the deployment denies it. Verify normal browser sign-in separately. [Vercel automation access](https://vercel.com/docs/deployment-protection/automated-agent-access).
 
 Send only synthetic, allowlisted fields to permitted providers. Keep hosted model use disabled by default. Require bounded timeouts and spend-safe settings before enabling a provider. Record effective model and fallback without secrets or raw private input.

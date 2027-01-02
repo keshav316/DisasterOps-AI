@@ -8,7 +8,7 @@ import {
   Chart,
   LinearScale,
 } from "chart.js";
-import { download } from "./local";
+import { download, hosted } from "./local";
 import {
   minuteLabel,
   prettyId,
@@ -187,6 +187,7 @@ export function ResultsView({
         <Completed
           key={selected.key}
           bundle={selected.bundle}
+          comparisonId={selected.key}
           replay={(strategy) => replay(selected.key, strategy)}
         />
       ) : loadError ? (
@@ -207,9 +208,11 @@ export function ResultsView({
 
 function Completed({
   bundle,
+  comparisonId,
   replay,
 }: {
   bundle: RunBundle;
+  comparisonId: string;
   replay: (strategy: Strategy) => void;
 }) {
   const available = strategies.filter((key) => !!bundle.runs[key]);
@@ -427,6 +430,7 @@ function Completed({
           </table>
         </div>
         <div className="downloads" aria-label="Run exports">
+          {hosted && <a className="primary" href={`/api/v1/sim/comparisons/${encodeURIComponent(comparisonId)}/exports/pdf`}>Download comparison PDF</a>}
           <button
             className="secondary"
             onClick={() =>

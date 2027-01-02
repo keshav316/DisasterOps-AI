@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { verifiedOwner } from "../../../../auth-server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 75;
@@ -6,7 +7,7 @@ export const maxDuration = 75;
 const noStore = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 const maxRequestBytes = 321 * 1024;
 const uuid = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
-const getRoutes = new RegExp(`^(?:schema|scenarios(?:/[a-z][a-z0-9_-]{0,63})?|scenarios/flood-v1/observations|versions(?:/${uuid})?|comparisons(?:/${uuid}(?:/exports/(?:csv|json))?)?)$`);
+const getRoutes = new RegExp(`^(?:schema|scenarios(?:/[a-z][a-z0-9_-]{0,63})?|scenarios/flood-v1/observations|versions(?:/${uuid})?|comparisons(?:/${uuid}(?:/exports/(?:csv|json|pdf))?)?)$`);
 const postRoutes = /^(?:scenarios(?:\/validate)?|comparisons|runs)$/;
 
 function error(status: number, detail: string) {
@@ -59,12 +60,15 @@ async function forward(request: Request, context: { params: Promise<{ segments: 
       return error(415, "Expected application/json");
     }
   }
+  const owner = await verifiedOwner().catch(() => undefined);
+  if (owner === undefined) return error(503, "Account service temporarily unavailable");
+  if (!owner) return error(401, "Sign in with a verified email to continue");
   const origin = upstreamOrigin();
   const token = process.env.SIM_INTERNAL_TOKEN ?? "";
   if (!origin || origin.host === request.headers.get("host") || !/^[A-Za-z0-9_-]{43,128}$/.test(token)) {
     return error(503, "Private simulator configuration is incomplete");
   }
-  const headers = new Headers({ Authorization: `Bearer ${token}` });
+  const headers = new Headers({ Authorization: `Bearer ${token}`, "X-Simulator-Owner": owner });
   try {
     let payload: Uint8Array<ArrayBuffer> | undefined;
     if (posting) {
@@ -80,7 +84,9 @@ async function forward(request: Request, context: { params: Promise<{ segments: 
       signal: AbortSignal.timeout(65_000), cache: "no-store",
     });
     const type = response.headers.get("content-type") ?? "";
-    if (!type.startsWith("application/json") && !type.startsWith("text/csv")) {
+    const mediaType = type.split(";", 1)[0];
+    if (mediaType !== "application/json" && mediaType !== "text/csv" &&
+      !(mediaType === "application/pdf" && path.endsWith("/exports/pdf"))) {
       await response.body?.cancel();
       return error(503, "The hosted simulator is waking up or temporarily unavailable. Try again shortly.");
     }

@@ -1,5 +1,15 @@
 # Simulator benchmark report
 
+## Phase 7 account and report verification
+
+The complete pytest suite passed **121 tests** on Windows with disposable loopback PostgreSQL and both Chromium build modes. The hosted browser exercised sign-up, unverified-access denial, password recovery, sign-in, scenario save, strategy comparison, Results reload, PDF/CSV/JSON access, second-account isolation and sign-out against a loopback Neon Auth stub and the actual FastAPI simulator. The PostgreSQL rehearsal preserved the synthetic shared records across all four archive tables and denied archive access to the runtime role.
+
+The Flood v1 sample report used seed 42 and all three fixture-workflow strategies. Each served 29 of 37 eligible demand units. P90 first response was 63 simulated minutes for nearest-reachable and 28 for OR-Tools and agent-assisted. The report rendered as three A4 pages without a model API request. Both Next.js builds, TypeScript, Ruff and dependency checks passed.
+
+The follow-up `python -m pytest -q` run passed **122 tests** on Windows with disposable PostgreSQL and both Chromium build modes. The hosted auth stub reproduced `403 EMAIL_NOT_VERIFIED` and verified the inline prompt, resend request and generic invalid-password response. Both Next.js builds and TypeScript checks passed again.
+
+On the [reference Vercel deployment](DEPLOYMENT.md#phase-7-account-release), a fresh test account got `403 EMAIL_NOT_VERIFIED` at sign-in and `401` from the versions API. The resend form returned `200`, and a new Gmail message arrived after submission. Its verification link returned to the app, verified sign-in returned `200`, and Chromium opened the workbench with an authorized `200` from the versions API. The closing `python -m pytest -q tests/test_hosted_workbench_browser.py` run passed all three hosted Chromium tests.
+
 ## Phase 5 and 6 release recheck
 
 The pre-merge suite passed **118 tests** with disposable PostgreSQL, including both Chromium build modes, concurrent comparison claims, expired run recovery, transient read failures and saved comparison retry. Both Next.js profiles built and TypeScript, Ruff, compilation and dependency checks passed.

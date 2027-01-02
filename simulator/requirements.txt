@@ -8,3 +8,4 @@ langsmith==0.11.1
 httpx==0.28.1
 SQLAlchemy==2.0.52
 psycopg[binary]==3.3.11
+reportlab==5.0.0

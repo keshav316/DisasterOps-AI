@@ -29,7 +29,9 @@ The internal FastAPI Vercel service enforces the server-only bearer credential o
 | `GET /versions` and `GET /versions/{id}` | List user-saved versions or read one snapshot and its evidence. |
 | `POST /comparisons` | Start on a `version_id`, optional `seed` and distinct `strategies`. Requires a UUID `Idempotency-Key` header. Returns the comparison state and its result bundle if complete. |
 | `GET /comparisons` and `GET /comparisons/{id}` | List comparison metadata or retrieve state and a completed bundle. |
-| `GET /comparisons/{id}/exports/{csv,json}` | Download a completed bundle or incident CSV with a strategy column. |
+| `GET /comparisons/{id}/exports/{csv,json,pdf}` | Download a completed bundle, incident CSV with a strategy column, or PDF comparison with charts, annotations and limitations. |
 | `POST /runs` | Browser compatibility route. Stores the supplied scenario and evidence, executes a comparison and returns the bundle with `comparison_id`. Requires the same idempotency header. |
 
 A repeated key with the same version, seed and strategies returns its existing comparison. `202` indicates an active run, `409` a key conflict or full storage, and `429` a busy simulator. A comparison has a 20-second simulation deadline and 45-second recovery lease. Completed and failed records survive process restart. Hosted assistance always uses fixtures. [Deployment](DEPLOYMENT.md).
+
+After the Phase 7 cutover, `/api/auth/*` proxies email sign-up, verification, sign-in, sign-out and recovery to Neon Auth. `/workbench` requires a verified session. Browser simulator calls without a verified session get `401`. Next.js derives `X-Simulator-Owner` from the verified Neon Auth user ID and sends it internally with the bearer credential. FastAPI returns `403` for invalid service credentials or owner headers. Object lookup and idempotency are owner-scoped. Cross-account lookups receive `404`. [Security](SECURITY.md).

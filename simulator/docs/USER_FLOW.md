@@ -44,3 +44,10 @@ The workbench uses a white canvas, near-black text, blue actions and a small tea
 1. Open the approved Vercel project URL and sign in to an authorized Vercel account.
 2. Save a scenario version and start a comparison using the existing workbench. The hosted view stores versions and comparisons in the shared project library. The model runs in fixture mode and a busy or warming backend may require a retry.
 3. Open **Results** in a fresh authorized browser session to retrieve the saved comparison, replay it and export it. Use **Retry loading** if a saved result is temporarily unavailable. Start a new run when the saved comparison reports an interrupted execution. Use local mode for larger experiments and quota outages. [Deployment](DEPLOYMENT.md).
+
+## Phase 7 hosted workflow
+
+1. Open the homepage and read the workflow. Choose **Create an account**, then open the verification email and sign in. If sign-in says **Verify your email**, choose **Resend verification link** and enter your account email. **Forgot password?** sends a recovery link to a registered email address.
+2. Open **Quick start guide** in your workbench. Select Flood v1 in **Scenarios**. Clone it to edit roads, teams or timed events. Saved versions and run history start empty for each account.
+3. In **Run**, choose strategies and select **Run simulation**. In **Results**, compare coverage and response times and explore individual outcomes and replay.
+4. Choose **Download comparison PDF** for the printable comparison with charts, outcome notes and interpretation. JSON and CSV remain available. Use **Sign out** on a shared device.

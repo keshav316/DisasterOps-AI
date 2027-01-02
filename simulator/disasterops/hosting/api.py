@@ -6,9 +6,10 @@ from hmac import compare_digest
 from typing import Annotated, Literal, Self, TypeVar
 from uuid import UUID
 
-from fastapi import APIRouter, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import Field, ValidationError, model_validator
+from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
@@ -23,11 +24,13 @@ from disasterops.simulator.engine import AGENT_STRATEGY, RunTimeLimit, Strategy
 from disasterops.simulator.scenarios import check_json_keys, validation_issues
 from disasterops.simulator.schema import Scenario, ScenarioInput
 
+from .comparison_pdf import comparison_pdf
 from .database import neon_engine
 from .storage import MAX_RESULT_BYTES, HostedStore, StorageError, canonical
 
 NO_STORE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{43,128}")
+OWNER_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,128}")
 Payload = TypeVar("Payload", bound=ScenarioInput)
 
 
@@ -90,7 +93,14 @@ def _status(comparison: dict) -> int:
     return 202 if comparison["status"] == "running" else 200
 
 
-def create_hosted_app(store: HostedStore, token: str) -> FastAPI:
+def _account_store(request: Request) -> HostedStore:
+    return request.state.store
+
+
+AccountStore = Annotated[HostedStore, Depends(_account_store)]
+
+
+def create_hosted_app(engine: Engine, token: str) -> FastAPI:
     if not TOKEN_PATTERN.fullmatch(token):
         raise ValueError(
             "SIM_INTERNAL_TOKEN must be a generated URL-safe token, at least 43 characters"
@@ -117,6 +127,14 @@ def create_hosted_app(store: HostedStore, token: str) -> FastAPI:
                 return JSONResponse(
                     {"detail": "Forbidden"}, status_code=403, headers=NO_STORE
                 )
+            owners = request.headers.getlist("x-simulator-owner")
+            if len(owners) != 1 or not OWNER_PATTERN.fullmatch(owners[0]):
+                return JSONResponse(
+                    {"detail": "Verified account required"},
+                    status_code=403,
+                    headers=NO_STORE,
+                )
+            request.state.store = HostedStore(engine, owners[0])
         response = await call_next(request)
         response.headers.update(NO_STORE)
         return response
@@ -143,7 +161,7 @@ def create_hosted_app(store: HostedStore, token: str) -> FastAPI:
     router = APIRouter(prefix=PREFIX)
 
     @router.post("/scenarios")
-    async def save_scenario(request: Request):
+    async def save_scenario(request: Request, store: AccountStore):
         raw = await _input(request, VersionRequest)
         observations = None
         if raw.observations_json is not None:
@@ -167,15 +185,15 @@ def create_hosted_app(store: HostedStore, token: str) -> FastAPI:
         )
 
     @router.get("/versions")
-    def saved_versions():
+    def saved_versions(store: AccountStore):
         return store.list_versions()
 
     @router.get("/versions/{identifier}")
-    def get_version(identifier: UUID):
+    def get_version(identifier: UUID, store: AccountStore):
         return store.version(str(identifier))
 
     @router.post("/comparisons")
-    async def compare(request: Request):
+    async def compare(request: Request, store: AccountStore):
         key = _key(request)
         raw = await _input(request, ComparisonRequest)
         version = await run_in_threadpool(store.version, str(raw.version_id))
@@ -196,15 +214,17 @@ def create_hosted_app(store: HostedStore, token: str) -> FastAPI:
         return JSONResponse(result, status_code=_status(result))
 
     @router.get("/comparisons")
-    def history():
+    def history(store: AccountStore):
         return store.list_comparisons()
 
     @router.get("/comparisons/{identifier}")
-    def get_comparison(identifier: UUID):
+    def get_comparison(identifier: UUID, store: AccountStore):
         return store.comparison(str(identifier))
 
     @router.get("/comparisons/{identifier}/exports/{format}")
-    def export_comparison(identifier: UUID, format: Literal["csv", "json"]):
+    def export_comparison(
+        identifier: UUID, format: Literal["csv", "json", "pdf"], store: AccountStore
+    ):
         result = store.comparison(str(identifier))
         if result["status"] != "completed":
             raise HTTPException(409, "Only completed comparisons have exports")
@@ -214,6 +234,10 @@ def create_hosted_app(store: HostedStore, token: str) -> FastAPI:
         }
         if format == "json":
             return JSONResponse(bundle, headers=headers)
+        if format == "pdf":
+            return Response(
+                comparison_pdf(bundle), media_type="application/pdf", headers=headers
+            )
         output = io.StringIO(newline="")
         writer = csv.writer(output, lineterminator="\n")
         for index, (strategy, run) in enumerate(bundle["runs"].items()):
@@ -225,7 +249,7 @@ def create_hosted_app(store: HostedStore, token: str) -> FastAPI:
         return Response(output.getvalue(), media_type="text/csv", headers=headers)
 
     @router.post("/runs")
-    async def browser_run(request: Request):
+    async def browser_run(request: Request, store: AccountStore):
         key = _key(request)
         run = await _input(request, BrowserRunRequest)
         try:
@@ -265,6 +289,4 @@ def create_hosted_app(store: HostedStore, token: str) -> FastAPI:
 
 def create_app() -> FastAPI:
     token = os.environ.get("SIM_INTERNAL_TOKEN", "")
-    return create_hosted_app(
-        HostedStore(neon_engine(os.environ.get("DATABASE_URL", ""))), token
-    )
+    return create_hosted_app(neon_engine(os.environ.get("DATABASE_URL", "")), token)

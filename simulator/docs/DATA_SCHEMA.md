@@ -78,3 +78,9 @@ Phase 6 adds the isolated `simulator` schema through `alembic-hosted.ini`. The l
 | `simulator.comparison_gate` | Singleton row locked during comparison claim and finalization transactions. |
 
 The runtime bounds storage to 128 total versions, 64 comparisons, a 2 MiB listed-version library and 2 MiB per result bundle. Claim and finalization use short transactions with an expiry lease. Saving a new version preserves existing snapshots and comparisons. Keep large experiment artifacts in local exports. Use pooled verified TLS at runtime and a separate direct migration credential. [Deployment](DEPLOYMENT.md).
+
+### Per-account schema
+
+Phase 7 moves the existing `scenarios`, `scenario_versions`, `comparisons` and `strategy_runs` tables into `simulator_archive`, preserving rows and their relationships. The global gate and Alembic version table stay in `simulator`. New active scenario and comparison tables start empty. The archive is accessible to the migration owner and is denied to `PUBLIC` and `sim_runtime`. The release owner reapplies the runtime grants to the new active tables.
+
+Active `scenarios`, `scenario_versions` and `comparisons` include the opaque Neon Auth `owner_id`. Composite foreign keys enforce matching owners when linking versions and comparisons. Scenario slugs and comparison idempotency keys are unique per account. The application looks up strategy runs only via an owned comparison. Per-account caps are 16 versions and eight comparisons within the Phase 6 global limits. The bundled catalogue remains available to verified users with empty libraries.

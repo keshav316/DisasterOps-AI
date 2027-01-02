@@ -6,10 +6,12 @@ from uuid import uuid4
 from sqlalchemy import func, select, update
 from sqlalchemy.engine import Connection, Engine
 
-from .schema_v1 import comparisons, gate, scenarios, strategy_runs, versions
+from .schema_v2 import comparisons, gate, scenarios, strategy_runs, versions
 
 MAX_VERSIONS = 128
 MAX_COMPARISONS = 64
+MAX_USER_VERSIONS = 16
+MAX_USER_COMPARISONS = 8
 MAX_RESULT_BYTES = 2 * 1024 * 1024
 MAX_LIBRARY_BYTES = 2 * 1024 * 1024
 MAX_VERSION_BYTES = 321 * 1024
@@ -59,8 +61,9 @@ def _version(row) -> dict:
 
 
 class HostedStore:
-    def __init__(self, engine: Engine):
+    def __init__(self, engine: Engine, owner: str):
         self.engine = engine
+        self.owner = owner
 
     def save_version(
         self, scenario: dict, observations: dict | None, source: str
@@ -68,23 +71,32 @@ class HostedStore:
         payload = {"scenario": scenario, "observations": observations}
         encoded = canonical(payload)
         if len(encoded) > MAX_VERSION_BYTES:
-            raise StorageError(413, "Saved scenario and evidence exceed the hosted size limit")
+            raise StorageError(
+                413, "Saved scenario and evidence exceed the hosted size limit"
+            )
         digest = sha256(encoded).hexdigest()
         now = datetime.now(UTC)
         with self.engine.begin() as connection:
             _lock(connection)
             scenario_id = connection.scalar(
-                select(scenarios.c.id).where(scenarios.c.slug == scenario["id"])
+                select(scenarios.c.id).where(
+                    scenarios.c.owner_id == self.owner,
+                    scenarios.c.slug == scenario["id"],
+                )
             )
             if scenario_id is None:
                 scenario_id = str(uuid4())
                 connection.execute(
                     scenarios.insert().values(
-                        id=scenario_id, slug=scenario["id"], created=now
+                        id=scenario_id,
+                        owner_id=self.owner,
+                        slug=scenario["id"],
+                        created=now,
                     )
                 )
             existing = connection.execute(
                 select(versions).where(
+                    versions.c.owner_id == self.owner,
                     versions.c.scenario_id == scenario_id,
                     versions.c.content_hash == digest,
                 )
@@ -95,7 +107,10 @@ class HostedStore:
                     self._check_library_size(connection, len(encoded))
                     connection.execute(
                         update(versions)
-                        .where(versions.c.id == existing.id)
+                        .where(
+                            versions.c.id == existing.id,
+                            versions.c.owner_id == self.owner,
+                        )
                         .values(listed=True, source=source)
                     )
                     result["source"] = source
@@ -103,6 +118,12 @@ class HostedStore:
             if (
                 connection.scalar(select(func.count()).select_from(versions))
                 >= MAX_VERSIONS
+                or connection.scalar(
+                    select(func.count())
+                    .select_from(versions)
+                    .where(versions.c.owner_id == self.owner)
+                )
+                >= MAX_USER_VERSIONS
             ):
                 raise StorageError(
                     409,
@@ -112,7 +133,8 @@ class HostedStore:
                 self._check_library_size(connection, len(encoded))
             previous = connection.scalar(
                 select(func.max(versions.c.revision)).where(
-                    versions.c.scenario_id == scenario_id
+                    versions.c.owner_id == self.owner,
+                    versions.c.scenario_id == scenario_id,
                 )
             )
             identifier = str(uuid4())
@@ -120,6 +142,7 @@ class HostedStore:
             connection.execute(
                 versions.insert().values(
                     id=identifier,
+                    owner_id=self.owner,
                     scenario_id=scenario_id,
                     revision=revision,
                     schema_version=scenario["schema_version"],
@@ -155,7 +178,9 @@ class HostedStore:
     def version(self, identifier: str) -> dict:
         with self.engine.connect() as connection:
             row = connection.execute(
-                select(versions).where(versions.c.id == identifier)
+                select(versions).where(
+                    versions.c.id == identifier, versions.c.owner_id == self.owner
+                )
             ).one_or_none()
             if row is None:
                 raise StorageError(404, "Unknown saved scenario version")
@@ -167,7 +192,7 @@ class HostedStore:
                 _version(row)
                 for row in connection.execute(
                     select(versions)
-                    .where(versions.c.listed)
+                    .where(versions.c.listed, versions.c.owner_id == self.owner)
                     .order_by(versions.c.created.desc())
                 )
             ]
@@ -178,10 +203,22 @@ class HostedStore:
         digest = sha256(canonical([version_id, seed, sorted(strategies)])).hexdigest()
         with self.engine.begin() as connection:
             _lock(connection)
+            if (
+                connection.scalar(
+                    select(versions.c.id).where(
+                        versions.c.id == version_id, versions.c.owner_id == self.owner
+                    )
+                )
+                is None
+            ):
+                raise StorageError(404, "Unknown saved scenario version")
             now = datetime.now(UTC)
             _expire(connection, now)
             existing = connection.execute(
-                select(comparisons).where(comparisons.c.idempotency_key == key)
+                select(comparisons).where(
+                    comparisons.c.owner_id == self.owner,
+                    comparisons.c.idempotency_key == key,
+                )
             ).one_or_none()
             if existing:
                 if existing.request_hash != digest:
@@ -204,6 +241,12 @@ class HostedStore:
             if (
                 connection.scalar(select(func.count()).select_from(comparisons))
                 >= MAX_COMPARISONS
+                or connection.scalar(
+                    select(func.count())
+                    .select_from(comparisons)
+                    .where(comparisons.c.owner_id == self.owner)
+                )
+                >= MAX_USER_COMPARISONS
             ):
                 raise StorageError(
                     409,
@@ -213,6 +256,7 @@ class HostedStore:
             connection.execute(
                 comparisons.insert().values(
                     id=identifier,
+                    owner_id=self.owner,
                     version_id=version_id,
                     idempotency_key=key,
                     request_hash=digest,
@@ -235,6 +279,7 @@ class HostedStore:
                 update(comparisons)
                 .where(
                     comparisons.c.id == identifier,
+                    comparisons.c.owner_id == self.owner,
                     comparisons.c.status == "running",
                 )
                 .values(
@@ -257,8 +302,10 @@ class HostedStore:
                 )
 
     def _comparison_rows(self, connection: Connection, identifier: str | None):
-        query = select(comparisons, versions.c.payload).join(
-            versions, versions.c.id == comparisons.c.version_id
+        query = (
+            select(comparisons, versions.c.payload)
+            .select_from(comparisons.join(versions))
+            .where(comparisons.c.owner_id == self.owner)
         )
         if identifier is None:
             return connection.execute(query.order_by(comparisons.c.started.desc()))

@@ -11,6 +11,7 @@ This is the active implementation sequence for the local-first research simulato
 | 4. Product UI | **Implemented** | Scenarios, Run and Results with local versioning, recorded graph and timeline replay, comparison, trace and exports. Chromium and local API regression checks cover the browser workflow. |
 | 5. Research package | **Implemented** | Four frozen Flood variants and ten paired seeds. Local CLI archives inputs, trace, per-case metrics, paired comparisons, failure cases and an HTML report. The default benchmark is offline. Ollama is an explicit optional cohort. |
 | 6. Optional private hosting | **Implemented. Hosting deployment verified.** | One Vercel Hobby project with Next.js and internal FastAPI. Signed-out denial, authorized browser comparison, pooled Neon storage and result exports passed on the hosting deployment. The [technical report](BUG_AND_TECHNICAL_REPORT.md) tracks operational follow-ups. |
+| 7. Self-service accounts and reports | **Implemented. Verified on the reference Vercel deployment.** | Hosted landing page, verified email sign-up/sign-in, password reset, empty per-account workspaces, guided simulator and three-page PDF. The production migration, Gmail delivery, two-account isolation and the save, compare and export workflow passed [reference release checks](DEPLOYMENT.md#phase-7-account-release). [Account release](DEPLOYMENT.md#phase-7-account-release). |
 
 [Phase 1 architecture](PHASE_1_ARCHITECTURE.md) defines the clock, routing policy, run contract and acceptance cases.
 

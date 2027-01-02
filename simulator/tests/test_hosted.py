@@ -2,7 +2,6 @@ import csv
 import importlib
 import io
 import json
-import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -14,17 +13,17 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, insert, text, update
-from sqlalchemy.engine import make_url
+from sqlalchemy import insert, text, update
 
-from disasterops.hosting import api
+from disasterops.hosting import api, schema_v1
 from disasterops.hosting.database import neon_engine
-from disasterops.hosting.schema_v1 import comparisons, gate, metadata
+from disasterops.hosting.schema_v2 import comparisons
 from disasterops.hosting.storage import HostedStore
 from disasterops.simulator.agent_providers import Endpoint
 from disasterops.simulator.scenarios import BUNDLED_SCENARIOS, load_scenario
 
 PREFIX = "/api/v1/sim"
+OWNER = "account_a"
 
 
 def test_vercel_routes_only_to_frontend_with_a_private_api_binding():
@@ -46,42 +45,19 @@ def test_vercel_routes_only_to_frontend_with_a_private_api_binding():
 
 
 @pytest.fixture
-def database(tmp_path):
-    postgres = os.environ.get("SIM_TEST_POSTGRES_URL")
-    if postgres:
-        url = make_url(postgres)
-        assert url.host == "127.0.0.1", "Use a disposable loopback PostgreSQL server"
-        name = f"simulator_test_{uuid4().hex}"
-        admin = create_engine(url, isolation_level="AUTOCOMMIT")
-        with admin.connect() as connection:
-            connection.execute(text(f"CREATE DATABASE {name}"))
-        admin.dispose()
-        engine = create_engine(url.set(database=name))
-        config = Config("alembic-hosted.ini")
-        with engine.connect() as connection:
-            config.attributes["connection"] = connection
-            command.upgrade(config, "head")
-            command.upgrade(config, "head")
-    else:
-        engine = create_engine(f"sqlite:///{tmp_path / 'hosted.db'}").execution_options(
-            schema_translate_map={"simulator": None}
-        )
-        metadata.create_all(engine)
-        with engine.begin() as connection:
-            connection.execute(insert(gate).values(id=1))
-    try:
-        yield engine
-    finally:
-        engine.dispose()
-
-
-@pytest.fixture
 def hosted(database):
     token = token_urlsafe(32)
-    store = HostedStore(database)
-    app = api.create_hosted_app(store, token)
+    store = HostedStore(database, OWNER)
+    app = api.create_hosted_app(database, token)
     with TestClient(app, base_url="https://private-api.example") as client:
-        yield client, store, {"Authorization": f"Bearer {token}"}
+        yield (
+            client,
+            store,
+            {
+                "Authorization": f"Bearer {token}",
+                "X-Simulator-Owner": OWNER,
+            },
+        )
 
 
 def flood():
@@ -122,6 +98,18 @@ def test_direct_api_access_requires_proxy_credential(hosted):
         and response.headers["cache-control"] == "private, no-store"
     )
     assert client.get("/openapi.json", headers=authorized).status_code == 404
+    token_only = {"Authorization": authorized["Authorization"]}
+    for owners in (
+        [],
+        [("X-Simulator-Owner", "bad owner")],
+        [("X-Simulator-Owner", OWNER)] * 2,
+    ):
+        assert (
+            client.get(
+                PREFIX + "/versions", headers=list(token_only.items()) + owners
+            ).status_code
+            == 403
+        )
 
 
 def test_vercel_entry_point_keeps_catalogue_behind_server_credential(monkeypatch):
@@ -136,7 +124,8 @@ def test_vercel_entry_point_keeps_catalogue_behind_server_credential(monkeypatch
     with TestClient(entry_point.app) as client:
         assert client.get(PREFIX + "/scenarios").status_code == 403
         response = client.get(
-            PREFIX + "/scenarios", headers={"Authorization": f"Bearer {token}"}
+            PREFIX + "/scenarios",
+            headers={"Authorization": f"Bearer {token}", "X-Simulator-Owner": OWNER},
         )
         assert response.status_code == 200
         assert response.json()[0]["id"] == "flood-v1"
@@ -177,7 +166,7 @@ def test_hosted_versions_comparison_idempotency_exports_and_fixture_mode(
         client.post(PREFIX + "/runs", headers=headers, json=changed).status_code == 409
     )
     with TestClient(
-        api.create_hosted_app(store, authorized["Authorization"].split()[1])
+        api.create_hosted_app(store.engine, authorized["Authorization"].split()[1])
     ) as restarted:
         detail = restarted.get(
             PREFIX + f"/comparisons/{identifier}", headers=authorized
@@ -197,6 +186,153 @@ def test_hosted_versions_comparison_idempotency_exports_and_fixture_mode(
             PREFIX + f"/comparisons/{identifier}/exports/csv", headers=authorized
         )
         assert len(list(csv.DictReader(io.StringIO(response.text)))) == 60
+
+
+def test_private_workspaces_and_pdf(hosted, monkeypatch):
+    client, _, first = hosted
+    second = first | {"X-Simulator-Owner": "account_b"}
+    version = save(client, first, flood())
+    assert client.get(PREFIX + "/versions", headers=second).json() == []
+    assert (
+        client.get(PREFIX + f"/versions/{version['key']}", headers=second).status_code
+        == 404
+    )
+    payload = {"version_id": version["key"], "strategies": ["nearest-reachable"]}
+    key = str(uuid4())
+    first |= {"Idempotency-Key": key}
+    second |= {"Idempotency-Key": key}
+    assert (
+        client.post(PREFIX + "/comparisons", headers=second, json=payload).status_code
+        == 404
+    )
+    own_version = save(client, second, flood())
+    assert own_version["revision"] == 1 and own_version["key"] != version["key"]
+    monkeypatch.setattr(
+        Endpoint, "generate", lambda *_args: pytest.fail("Unexpected model request")
+    )
+    response = client.post(PREFIX + "/comparisons", headers=first, json=payload)
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "completed", response.text
+    path = PREFIX + f"/comparisons/{response.json()['key']}"
+    assert client.get(PREFIX + "/comparisons", headers=second).json() == []
+    assert client.get(path, headers=second).status_code == 404
+    for kind in ("csv", "json", "pdf"):
+        assert client.get(f"{path}/exports/{kind}", headers=second).status_code == 404
+    pdf = client.get(f"{path}/exports/pdf", headers=first)
+    assert pdf.status_code == 200, pdf.text[:200]
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.headers["cache-control"] == "private, no-store"
+    assert ".pdf" in pdf.headers["content-disposition"]
+    assert pdf.content.startswith(b"%PDF-") and b"/Count 3" in pdf.content
+    assert client.get(f"{path}/exports/pdf", headers=first).content == pdf.content
+    other = client.post(
+        PREFIX + "/comparisons",
+        headers=second,
+        json=payload | {"version_id": own_version["key"]},
+    )
+    assert other.status_code == 200, other.text
+    assert other.json()["status"] == "completed", other.text
+    assert other.json()["key"] != response.json()["key"]
+
+
+@pytest.mark.parametrize("database", ["0001_hosted_simulator"], indirect=True)
+def test_workspace_migration_preserves_shared_records_and_revokes_archive_access(
+    database,
+):
+    scenario_id, version_id, comparison_id = (str(uuid4()) for _ in range(3))
+    created = datetime.now(UTC)
+    grants = Path("hosted_migrations/grant_runtime.sql").read_text(encoding="utf-8")
+    with database.begin() as connection:
+        connection.execute(
+            text("""
+            DO $$ BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sim_runtime') THEN
+                    CREATE ROLE sim_runtime;
+                END IF;
+            END $$;
+        """)
+        )
+        connection.exec_driver_sql(grants)
+        connection.execute(
+            insert(schema_v1.scenarios),
+            {
+                "id": scenario_id,
+                "slug": "flood-v1",
+                "created": created,
+            },
+        )
+        connection.execute(
+            insert(schema_v1.versions),
+            {
+                "id": version_id,
+                "scenario_id": scenario_id,
+                "revision": 1,
+                "schema_version": 1,
+                "content_hash": "f" * 64,
+                "payload": flood(),
+                "payload_bytes": 1024,
+                "source": "variant",
+                "listed": True,
+                "created": created,
+            },
+        )
+        connection.execute(
+            insert(schema_v1.comparisons),
+            {
+                "id": comparison_id,
+                "version_id": version_id,
+                "idempotency_key": str(uuid4()),
+                "request_hash": "a" * 64,
+                "seed": 1,
+                "strategies": ["nearest-reachable"],
+                "status": "completed",
+                "started": created,
+                "finished": created,
+            },
+        )
+        connection.execute(
+            insert(schema_v1.strategy_runs),
+            {
+                "comparison_id": comparison_id,
+                "strategy": "nearest-reachable",
+                "result": {"fixture": "legacy"},
+            },
+        )
+    config = Config("alembic-hosted.ini")
+    with database.connect() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "head")
+    with database.begin() as connection:
+        connection.exec_driver_sql(grants)
+        for table in ("scenarios", "scenario_versions", "comparisons", "strategy_runs"):
+            assert (
+                connection.scalar(
+                    text(f"SELECT count(*) FROM simulator_archive.{table}")
+                )
+                == 1
+            )
+            assert (
+                connection.scalar(text(f"SELECT count(*) FROM simulator.{table}")) == 0
+            )
+            assert not connection.scalar(
+                text(
+                    "SELECT has_table_privilege('sim_runtime', :table_name, 'SELECT')"
+                ),
+                {"table_name": f"simulator_archive.{table}"},
+            )
+        assert not connection.scalar(
+            text(
+                "SELECT has_schema_privilege('sim_runtime', 'simulator_archive', 'USAGE')"
+            )
+        )
+        assert connection.scalar(
+            text(
+                "SELECT result FROM simulator_archive.strategy_runs WHERE comparison_id = :comparison"
+            ),
+            {"comparison": comparison_id},
+        ) == {"fixture": "legacy"}
+        connection.execute(text("SET LOCAL ROLE sim_runtime"))
+        assert connection.scalar(text("SELECT count(*) FROM simulator.scenarios")) == 0
 
 
 def test_comparison_claim_conflicts_and_interrupted_recovery(
